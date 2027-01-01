@@ -36,6 +36,7 @@ function selfIdentity() {
 // 与 views/games.js 的 GAME_CARDS 对应的展示信息（图标 / 名称 / 主色 / 默认容量）
 export const GAME_META = {
   chess: { title: '中国象棋', emoji: '♟️', tone: '#d97706', capacity: 2 },
+  intlchess: { title: '国际象棋', emoji: '♞', tone: '#2563eb', capacity: 2 },
   gomoku: { title: '五子棋', emoji: '⚫', tone: '#0ea5e9', capacity: 2 },
   doudizhu: { title: '斗地主', emoji: '🃏', tone: '#16a34a', capacity: 3 },
   guandan: { title: '掼蛋', emoji: '🀄', tone: '#0d9488', capacity: 4 },
@@ -45,7 +46,7 @@ export const GAME_META = {
   sanguosha: { title: '三国杀', emoji: '🀄', tone: '#ef4444', capacity: 8 },
 };
 
-export const GAME_ORDER = ['chess', 'gomoku', 'doudizhu', 'guandan', 'tangping', 'werewolf', 'avalon', 'sanguosha'];
+export const GAME_ORDER = ['chess', 'intlchess', 'gomoku', 'doudizhu', 'guandan', 'tangping', 'werewolf', 'avalon', 'sanguosha'];
 
 export function gameMeta(gameId) {
   return GAME_META[gameId] || { title: String(gameId || '桌游'), emoji: '🎲', tone: '#6366f1', capacity: 2 };

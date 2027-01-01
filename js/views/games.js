@@ -15,28 +15,35 @@ import { watchLobby, gameMeta, GAME_ORDER, roomAgeText } from '../games/lobby.js
 const GAME_SPECS = {
   chess: {
     title: '中国象棋',
-    subtitle: '红先黑后 · 完整走法校验 · 双人 / 简单人机',
+    subtitle: '红先黑后 · 完整走法校验 · 双人 / 三档人机',
     local: () => import('../games/chess.js'),
     online: () => import('../games/chess-online.js'),
     createOnline: (mod, code) => mod.createChessOnline({ initialCode: code }),
   },
+  intlchess: {
+    title: '国际象棋',
+    subtitle: '8×8 标准棋盘 · 易位 / 吃过路兵 / 升变 · 双人 / 三档人机',
+    local: () => import('../games/intlchess.js'),
+    online: () => import('../games/intlchess-online.js'),
+    createOnline: (mod, code) => mod.createIntlChessOnline({ initialCode: code }),
+  },
   gomoku: {
     title: '五子棋',
-    subtitle: '15×15 标准棋盘 · 双人 / 简单人机',
+    subtitle: '15×15 标准棋盘 · 双人 / 三档人机',
     local: () => import('../games/gomoku.js'),
     online: () => import('../games/gomoku-online.js'),
     createOnline: (mod, code) => mod.createGomokuOnline({ initialCode: code }),
   },
   doudizhu: {
     title: '斗地主',
-    subtitle: '经典三人扑克 · 1 人 + 2 AI',
+    subtitle: '经典三人扑克 · 1 人 + 2 AI · 三档难度',
     local: () => import('../games/doudizhu.js'),
     online: () => import('../games/doudizhu-online.js'),
     createOnline: (mod, code) => mod.createDoudizhuOnline({ initialCode: code }),
   },
   guandan: {
     title: '掼蛋',
-    subtitle: '四人两副牌 · 你与对家搭档 vs 两位 AI',
+    subtitle: '四人两副牌 · 你与对家搭档 vs 两位 AI · 三档难度',
     local: () => import('../games/guandan.js'),
     online: () => import('../games/guandan-online.js'),
     createOnline: (mod, code) => mod.createGuandanOnline({ initialCode: code }),
@@ -61,6 +68,19 @@ const GAME_CARDS = [
     meta: [
       { icon: 'users', text: '线下 / 人机 / 联机' },
       { icon: 'refresh', text: '悔棋重开' },
+    ],
+    cta: '选择模式',
+  },
+  {
+    id: 'intlchess',
+    title: '国际象棋',
+    emoji: '♞',
+    tone: '#2563eb',
+    playable: true,
+    desc: '8×8 标准棋盘，完整实现王车易位、吃过路兵与兵升变，含将军 / 将死 / 逼和 / 子力不足判和；可线下双人、三档人机或开房联机，空位 AI 补齐。',
+    meta: [
+      { icon: 'users', text: '线下 / 人机 / 联机' },
+      { icon: 'crown', text: '完整规则' },
     ],
     cta: '选择模式',
   },
@@ -158,7 +178,7 @@ const GAME_CARDS = [
   },
 ];
 
-const PLAYABLE_IDS = new Set(['chess', 'gomoku', 'doudizhu', 'guandan', 'tangping']);
+const PLAYABLE_IDS = new Set(['chess', 'intlchess', 'gomoku', 'doudizhu', 'guandan', 'tangping']);
 const PARTY_IDS = new Set(['werewolf', 'avalon', 'sanguosha']);
 const LOBBY_IDS = new Set(['rooms', 'lobby']);
 const PLAYABLE_COUNT = GAME_CARDS.filter((g) => g.playable).length;
@@ -344,7 +364,7 @@ async function localShell(gameId, initialRoom) {
       ? ['竞争 / 合作多人床 / 猎梦反向塔防 三种玩法', '真人与 AI 人数自选（合计 1~4）', '无需等待好友']
       : (gameId === 'doudizhu' || gameId === 'guandan'
         ? ['本机与 AI 对战', '完整规则判定', '无需等待好友']
-        : ['面对面同屏游玩', '可切换简单人机', '无需等待好友']),
+        : ['面对面同屏游玩', '可切换三档人机', '无需等待好友']),
     icon: 'users',
   };
   return shellMod.createGameShell({
