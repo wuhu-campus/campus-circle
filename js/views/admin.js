@@ -39,7 +39,7 @@ function userRowHtml(u, meId) {
       ${avatarHtml({ id: u.id, nickname: u.nickname, avatar: u.avatar, color: u.color, role: u.role, prefs: null }, 'md')}
       <div class="admin-row-info">
         <div class="admin-row-name">${escapeHtml(u.nickname)}${roleTag(u.role)}${u.disabled ? '<span class="admin-disabled-tag">已停用</span>' : ''}</div>
-        <div class="admin-row-meta">${escapeHtml(u.accountLabel || '')} · Lv.${u.level || 1} · ${u.postCount || 0} 篇内容</div>
+        <div class="admin-row-meta">${escapeHtml(u.accountLabel || '')}${u.email ? ' · ' + escapeHtml(u.email) : ''}${u.phone ? ' · ' + escapeHtml(u.phone) : ''} · Lv.${u.level || 1} · ${u.postCount || 0} 篇内容</div>
         <div class="admin-row-meta dim">注册 ${u.createdAt ? fmtRelative(u.createdAt) : '—'} · 最近登录 ${u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '从未'}</div>
       </div>
     </div>
@@ -90,7 +90,7 @@ export async function renderAdmin(ctxArg, query = {}) {
   const users = data.users || [];
   const listHtml = users.length
     ? users.map((u) => userRowHtml(u, user.id)).join('')
-    : emptyState('users', '没有匹配的账号', q ? '换个昵称或 QQ 号试试' : '还没有其他账号');
+    : emptyState('users', '没有匹配的账号', q ? '换个昵称、账号编号或邮箱试试' : '还没有其他账号');
 
   const html = `${mobileHeader('圈主管理', `<a class="icon-btn" href="#/me" aria-label="返回我的">${icon('back')}</a>`, '账号 · 管理员 · 置顶')}
     <div class="admin-page">
@@ -105,11 +105,12 @@ export async function renderAdmin(ctxArg, query = {}) {
 
       <section class="card admin-create">
         <h3>${icon('plus')} 创建账号</h3>
-        <p class="admin-hint">直接为同学开一个「QQ 号 + 密码」账号，密码可自定义，登录后可在「我的」里改。</p>
+        <p class="admin-hint">直接为同学开一个账号：邮箱必填（视为已验证），系统顺次发放账号编号，密码可自定义，登录后可在「我的」里改。</p>
         <form id="admin-create-form" class="admin-form">
           <label>昵称<input id="admin-nickname" maxlength="16" placeholder="如：高一(3)班 小周" required></label>
-          <label>QQ 号<input id="admin-qq" inputmode="numeric" maxlength="11" placeholder="5-11 位数字" required></label>
+          <label>邮箱<input id="admin-email" type="email" maxlength="64" placeholder="例如 xiaozhou@qq.com" required></label>
           <label>初始密码<input id="admin-password" type="text" maxlength="64" placeholder="6-64 位" required></label>
+          <label>手机号<input id="admin-phone" inputmode="numeric" maxlength="11" placeholder="选填，11 位手机号"></label>
           <label class="admin-form-check"><input type="checkbox" id="admin-as-admin"> 同时设为管理员</label>
           <button class="btn btn-primary" type="submit" id="admin-create-submit">${icon('plus')}<span>创建账号</span></button>
         </form>
@@ -121,7 +122,7 @@ export async function renderAdmin(ctxArg, query = {}) {
           <h3>${icon('users')} 账号列表</h3>
           <form id="admin-search" class="admin-search">
             ${icon('search')}
-            <input id="admin-q" placeholder="搜索昵称或 QQ 号" value="${escapeHtml(q)}">
+            <input id="admin-q" placeholder="搜索昵称、账号编号或邮箱" value="${escapeHtml(q)}">
           </form>
         </div>
         <div id="admin-list" class="admin-list">${listHtml}</div>
@@ -143,18 +144,19 @@ export async function renderAdmin(ctxArg, query = {}) {
         e.preventDefault();
         const submit = page.querySelector('#admin-create-submit');
         const nickname = page.querySelector('#admin-nickname').value.trim();
-        const qqNumber = page.querySelector('#admin-qq').value.trim();
+        const email = page.querySelector('#admin-email').value.trim();
+        const phone = page.querySelector('#admin-phone').value.trim();
         const password = page.querySelector('#admin-password').value;
         const asAdmin = page.querySelector('#admin-as-admin').checked;
         submit.disabled = true;
         try {
           const res = await api('/api/admin/users', {
             method: 'POST',
-            body: { nickname, qqNumber, password, role: asAdmin ? 'admin' : 'member' },
+            body: { nickname, email, phone, password, role: asAdmin ? 'admin' : 'member' },
           });
           const box = page.querySelector('#admin-create-result');
           box.hidden = false;
-          box.innerHTML = `${icon('check')}<span>已创建 <b>${escapeHtml(res.user.nickname)}</b>（QQ ${escapeHtml(res.user.qqNumber)}），初始密码 <code>${escapeHtml(password)}</code>，请转告本人首次登录后可自行修改密码。</span>`;
+          box.innerHTML = `${icon('check')}<span>已创建 <b>${escapeHtml(res.user.nickname)}</b>，账号 <b>${escapeHtml(String(res.user.accountNo || ''))}</b>（${escapeHtml(res.user.email || '')}），初始密码 <code>${escapeHtml(password)}</code>，请转告本人首次登录后可自行修改。</span>`;
           toast('账号已创建', 'success');
           form.reset();
           setTimeout(() => ctx.navigate(reloadHash('')), 1600);

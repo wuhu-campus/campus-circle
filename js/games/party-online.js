@@ -8,7 +8,7 @@ import {
   PARTY_CONFIGS, SANGUOSHA_GENERALS, countRoles, campSummary, roleCardHtml,
   generalBrief, generalCardHtml, findGeneral,
 } from './party.js';
-import { miniPortraitHtml } from './sanguosha-portraits.js';
+import { miniOrnamentHtml } from './sanguosha-ornaments.js';
 
 function generalHtmlOf(secret) {
   if (!secret || !secret.general) return '';
@@ -242,7 +242,7 @@ export function createPartyOnline(gameId, opts = {}) {
         <div class="party-host-main">
           <div class="party-host-name">${escapeHtml(p.name)}</div>
           <div class="party-host-role">${p.role.emoji || ''} ${escapeHtml(p.role.name)}</div>
-          ${p.general ? `<div class="party-host-general">${miniPortraitHtml(findGeneral(p.general))}${icon('crown')} ${escapeHtml(generalBrief(p.general, p.role))}</div>` : ''}
+          ${p.general ? `<div class="party-host-general">${miniOrnamentHtml(findGeneral(p.general))}${icon('crown')} ${escapeHtml(generalBrief(p.general, p.role))}</div>` : ''}
         </div>
         <span class="party-host-camp">${escapeHtml(p.role.camp)}</span>
       </div>`).join('');

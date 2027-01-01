@@ -13,6 +13,7 @@ import {
 } from './tangping-hunt-engine.js';
 
 const { sprite, blit, blitAt, label, drawBar, ghostSprite, ghostTierFor } = S;
+console.log('[hunt-stage] v3');
 
 export function huntRulesHtml(variant) {
   const solo = variant !== 'pvp';
@@ -60,13 +61,14 @@ export function mountHuntStage(opts) {
     pause: root.querySelector('#ht-pause'),
     restart: root.querySelector('#ht-restart'),
     overlay: root.querySelector('#ht-overlay'),
-    hint: root.querySelector('#ht-hint'),
     upgHint: root.querySelector('#ht-upg-hint'),
   };
   const ctx = canvas ? canvas.getContext('2d') : null;
   if (ctx) ctx.setTransform(2, 0, 0, 2, 0, 0);
 
   let raf = 0;
+  let watchdog = 0;
+  let lastTickAt = 0;
   let lastTs = 0;
   let destroyed = false;
   let lastOverlayKey = '';
@@ -174,26 +176,7 @@ export function mountHuntStage(opts) {
       label(ctx, `猎梦者正在凝聚 · ${Math.ceil(h.deadTimer)}s`, W / 2, H / 2 - 10, '#c4b5fd', 13);
     }
 
-    // 顶部状态条
-    const barW = 320;
-    const barX = W / 2 - barW / 2;
-    ctx.fillStyle = 'rgba(8,15,30,0.82)';
-    ctx.beginPath();
-    ctx.roundRect ? ctx.roundRect(barX, 8, barW, 30, 12) : ctx.rect(barX, 8, barW, 30);
-    ctx.fill();
-    const total = TOTAL_NIGHTS * HUNT.nightSeconds;
-    const ratio = Math.max(0, state.timeLeft / total);
-    drawBar(ctx, barX + 10, 18, barW - 150, 10, ratio, { low: ratio <= 0.2, mid: ratio <= 0.45 });
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`第 ${state.night}/${TOTAL_NIGHTS} 夜 · 剩 ${Math.ceil(state.timeLeft)}s`, barX + 12, 34);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fca5a5';
-    ctx.fillText(`已拆 ${h.bedsBroken}/${state.totalRooms} 床`, barX + barW - 12, 23);
-    ctx.textBaseline = 'alphabetic';
-    ctx.textAlign = 'left';
+    // 剩余时间/夜晚等在 HUD 上已经有了，画布里只保留准备期提示，避免压住房间名牌和床的标签。
 
     if (state.phase === 'prep') {
       ctx.fillStyle = 'rgba(8,15,30,0.8)';
@@ -217,56 +200,108 @@ export function mountHuntStage(opts) {
     }
   }
 
-  function roomsPanelHtml() {
-    if (!el.rooms) return '';
-    const cards = state.rooms.map((room) => {
-      const edit = isPvp && !room.isAI && room.alive && state.phase !== 'over';
-      const slots = room.slots.map((slot) => {
-        const txt = slotChip(slot.tower);
-        const can = edit && (!slot.tower ? room.gold >= TOWER_DEFS[buildType].cost : true);
-        return `<button class="ht-slot${slot.tower ? ' is-built' : ''}" data-room="${room.id}" data-slot="${slot.id}" type="button"${can ? '' : ' disabled'}>${slot.id}·${txt}</button>`;
-      }).join('');
-      const doorCost = doorUpgradeCost(room.doorLevel);
-      const bedCost = bedUpgradeCost(room.bedLevel);
-      const rebuild = room.doorHp <= 0 ? doorRebuildCost(room.doorLevel) : 0;
-      return `<div class="ht-room${room.alive ? '' : ' is-dead'}">
-        <div class="ht-room-head">
-          <b style="color:${room.color}">${escapeHtml(room.name)}</b>
-          <span>${room.isAI ? 'AI 宿舍' : '真人守床'}</span>
-          <em>${room.alive ? `🪙${Math.floor(room.gold)}` : '床已被拆'}</em>
-        </div>
-        <div class="ht-room-bars">
-          <span>门 ${room.doorHp > 0 ? `${Math.ceil(room.doorHp)}/${doorMaxHp(room.doorLevel)} Lv.${room.doorLevel}` : '已破'}</span>
-          <span>床 ${Math.ceil(Math.max(0, room.bedHp))}/${bedMaxHp(room.bedLevel)} Lv.${room.bedLevel}</span>
-        </div>
-        <div class="ht-slots">${slots}</div>
-        ${edit ? `<div class="ht-room-actions">
-          <button class="btn btn-ghost btn-xs" data-door="${room.id}" type="button"${room.gold >= doorCost && room.doorHp > 0 && room.doorLevel < 8 ? '' : ' disabled'}>升门 ${doorCost}</button>
-          <button class="btn btn-ghost btn-xs" data-rebuild="${room.id}" type="button"${rebuild && room.gold >= rebuild ? '' : ' disabled'}>重装门 ${rebuild || '*'}</button>
-          <button class="btn btn-ghost btn-xs" data-bed="${room.id}" type="button"${room.gold >= bedCost && room.bedLevel < 8 ? '' : ' disabled'}>升床 ${bedCost}</button>
-        </div>` : ''}
-      </div>`;
-    }).join('');
+  // 面板只建一次骨架，之后每帧只改文本/禁用态。
+  // 之前整块 innerHTML 重建会每帧换掉按钮节点，点建造经常点空、也白费性能。
+  function buildPanels() {
+    if (el.upgrade) {
+      el.upgrade.innerHTML = HUNT_UPGRADES.map((u) => `<button class="ht-upg" data-upgrade="${u.id}" type="button">
+        <span class="ht-upg-emoji">${u.emoji}</span>
+        <span class="ht-upg-name" data-upg-name="${u.id}">${u.name}</span>
+        <span class="ht-upg-cost" data-upg-cost="${u.id}"></span>
+      </button>`).join('');
+    }
+    if (!el.rooms) return;
     const toggle = isPvp ? `<div class="ht-build-toggle">
       <span>点击空位建造：</span>
-      <button class="ht-type${buildType === 'gun' ? ' active' : ''}" data-buildtype="gun" type="button">🔫 炮台 ${TOWER_DEFS.gun.cost}</button>
-      <button class="ht-type${buildType === 'slow' ? ' active' : ''}" data-buildtype="slow" type="button">❄️ 减速 ${TOWER_DEFS.slow.cost}</button>
+      <button class="ht-type" data-buildtype="gun" type="button">🔫 炮台 ${TOWER_DEFS.gun.cost}</button>
+      <button class="ht-type" data-buildtype="slow" type="button">❄️ 减速 ${TOWER_DEFS.slow.cost}</button>
     </div>` : '';
-    return toggle + cards;
+    const cards = state.rooms.map((room, i) => `<div class="ht-room" data-room="${i}">
+      <div class="ht-room-head">
+        <b style="color:${room.color}">${escapeHtml(room.name)}</b>
+        <span>${room.isAI ? 'AI 宿舍' : '真人守床'}</span>
+        <em data-gold="${i}"></em>
+      </div>
+      <div class="ht-room-bars">
+        <span data-door="${i}"></span>
+        <span data-bed="${i}"></span>
+      </div>
+      <div class="ht-slots">${room.slots.map((slot) => `<button class="ht-slot" data-room="${i}" data-slot="${slot.id}" type="button"></button>`).join('')}</div>
+      <div class="ht-room-actions" data-actions="${i}"${isPvp ? '' : ' hidden'}>
+        <button class="btn btn-ghost btn-xs" data-dordup="${i}" type="button">升门</button>
+        <button class="btn btn-ghost btn-xs" data-rebuild="${i}" type="button">重装门</button>
+        <button class="btn btn-ghost btn-xs" data-bedup="${i}" type="button">升床</button>
+      </div>
+    </div>`).join('');
+    el.rooms.innerHTML = toggle + cards;
   }
 
-  function upgradePanelHtml() {
+  function syncPanels() {
     const h = state.hunter;
-    return HUNT_UPGRADES.map((u) => {
-      const cost = huntUpgradeCost(h, u.id);
-      const level = (h.upgrades[u.id] || 0);
-      const can = h.energy >= cost && state.phase !== 'over';
-      return `<button class="ht-upg" data-upgrade="${u.id}" type="button"${can ? '' : ' disabled'}>
-        <span class="ht-upg-emoji">${u.emoji}</span>
-        <span class="ht-upg-name">${u.name}${level ? ` ×${level}` : ''}</span>
-        <span class="ht-upg-cost">${cost} 梦力</span>
-      </button>`;
-    }).join('');
+    if (el.upgrade) {
+      for (const u of HUNT_UPGRADES) {
+        const btn = el.upgrade.querySelector(`[data-upgrade="${u.id}"]`);
+        if (!btn) continue;
+        const cost = huntUpgradeCost(h, u.id);
+        const level = h.upgrades[u.id] || 0;
+        const name = el.upgrade.querySelector(`[data-upg-name="${u.id}"]`);
+        const costEl = el.upgrade.querySelector(`[data-upg-cost="${u.id}"]`);
+        if (name) name.textContent = level ? `${u.name} ×${level}` : u.name;
+        if (costEl) costEl.textContent = `${cost} 梦力`;
+        btn.disabled = !(h.energy >= cost && state.phase !== 'over');
+      }
+    }
+    if (!el.rooms) return;
+    el.rooms.querySelectorAll('.ht-type').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.buildtype === buildType);
+    });
+    state.rooms.forEach((room, i) => {
+      const card = el.rooms.querySelector(`.ht-room[data-room="${i}"]`);
+      if (!card) return;
+      const edit = isPvp && !room.isAI && room.alive && state.phase !== 'over';
+      card.classList.toggle('is-dead', !room.alive);
+      const gold = el.rooms.querySelector(`[data-gold="${i}"]`);
+      if (gold) gold.textContent = room.alive ? `🪙${Math.floor(room.gold)}` : '床已被拆';
+      const doorEl = el.rooms.querySelector(`[data-door="${i}"]`);
+      if (doorEl) {
+        doorEl.textContent = room.doorHp > 0
+          ? `门 ${Math.ceil(room.doorHp)}/${doorMaxHp(room.doorLevel)} Lv.${room.doorLevel}`
+          : '门 已破';
+      }
+      const bedEl = el.rooms.querySelector(`[data-bed="${i}"]`);
+      if (bedEl) {
+        bedEl.textContent = `床 ${Math.ceil(Math.max(0, room.bedHp))}/${bedMaxHp(room.bedLevel)} Lv.${room.bedLevel}`;
+      }
+      room.slots.forEach((slot) => {
+        const btn = el.rooms.querySelector(`.ht-slot[data-room="${i}"][data-slot="${slot.id}"]`);
+        if (!btn) return;
+        btn.textContent = `${slot.id}·${slotChip(slot.tower)}`;
+        btn.classList.toggle('is-built', !!slot.tower);
+        btn.disabled = !(edit && (!slot.tower
+          ? room.gold >= TOWER_DEFS[buildType].cost
+          : slot.tower.level < TOWER_DEFS[slot.tower.type].maxLevel));
+      });
+      const actions = el.rooms.querySelector(`[data-actions="${i}"]`);
+      if (actions) actions.hidden = !edit;
+      const doorUp = el.rooms.querySelector(`[data-dordup="${i}"]`);
+      if (doorUp) {
+        const cost = doorUpgradeCost(room.doorLevel);
+        doorUp.textContent = `升门 ${cost}`;
+        doorUp.disabled = !(edit && room.doorHp > 0 && room.doorLevel < 8 && room.gold >= cost);
+      }
+      const rebuild = el.rooms.querySelector(`[data-rebuild="${i}"]`);
+      if (rebuild) {
+        const cost = doorRebuildCost(room.doorLevel);
+        rebuild.textContent = `重装门 ${cost}`;
+        rebuild.disabled = !(edit && room.doorHp <= 0 && room.gold >= cost);
+      }
+      const bedUp = el.rooms.querySelector(`[data-bedup="${i}"]`);
+      if (bedUp) {
+        const cost = bedUpgradeCost(room.bedLevel);
+        bedUp.textContent = `升床 ${cost}`;
+        bedUp.disabled = !(edit && room.bedLevel < 8 && room.gold >= cost);
+      }
+    });
   }
 
   function updateDom() {
@@ -278,20 +313,7 @@ export function mountHuntStage(opts) {
     if (el.energy) el.energy.textContent = `${Math.floor(h.energy)}`;
     if (el.lives) el.lives.textContent = `${Math.max(0, h.lives)}`;
     if (el.level) el.level.textContent = `Lv.${h.level}`;
-    if (el.upgrade) {
-      const html = upgradePanelHtml();
-      if (el.upgrade.dataset.sig !== html) {
-        el.upgrade.dataset.sig = html;
-        el.upgrade.innerHTML = html;
-      }
-    }
-    if (el.rooms) {
-      const html = roomsPanelHtml();
-      if (el.rooms.dataset.sig !== html) {
-        el.rooms.dataset.sig = html;
-        el.rooms.innerHTML = html;
-      }
-    }
+    syncPanels();
     if (el.pause) {
       const txt = state.paused ? '继续' : '暂停';
       if (txt !== lastPauseLabel) {
@@ -329,8 +351,16 @@ export function mountHuntStage(opts) {
   function frame(ts) {
     if (destroyed) return;
     raf = requestAnimationFrame(frame);
+    tick(ts);
+  }
+
+  // 后台标签页 / 被遮挡时浏览器会把 requestAnimationFrame 完全停掉，
+  // 这里用定时器兜底：只要有一阵子没跑过帧，就用定时器补上，避免整局卡住不动。
+  function tick(ts) {
+    if (destroyed) return;
+    lastTickAt = performance.now();
     if (!lastTs) lastTs = ts;
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
     if (!state.paused && state.phase !== 'over' && typeof onStep === 'function') {
       try { onStep(dt, inputVector()); } catch (err) { console.error('[hunt]', err); }
@@ -360,13 +390,12 @@ export function mountHuntStage(opts) {
     const typeBtn = ev.target.closest('[data-buildtype]');
     if (typeBtn) {
       buildType = typeBtn.dataset.buildtype === 'slow' ? 'slow' : 'gun';
-      el.rooms.dataset.sig = '';
       updateDom();
       return;
     }
-    const doorBtn = ev.target.closest('[data-door]');
+    const doorBtn = ev.target.closest('[data-dordup]');
     if (doorBtn && !doorBtn.disabled) {
-      const roomId = Number(doorBtn.dataset.door);
+      const roomId = Number(doorBtn.dataset.dordup);
       if (typeof onAction === 'function') onAction({ type: 'upgrade-door', roomId });
       return;
     }
@@ -376,9 +405,9 @@ export function mountHuntStage(opts) {
       if (typeof onAction === 'function') onAction({ type: 'rebuild-door', roomId });
       return;
     }
-    const bedBtn = ev.target.closest('[data-bed]');
+    const bedBtn = ev.target.closest('[data-bedup]');
     if (bedBtn && !bedBtn.disabled) {
-      const roomId = Number(bedBtn.dataset.bed);
+      const roomId = Number(bedBtn.dataset.bedup);
       if (typeof onAction === 'function') onAction({ type: 'upgrade-bed', roomId });
       return;
     }
@@ -404,8 +433,26 @@ export function mountHuntStage(opts) {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
+  buildPanels();
   updateDom();
   raf = requestAnimationFrame(frame);
+  watchdog = window.setInterval(() => {
+    if (destroyed) return;
+    if (performance.now() - lastTickAt < 80) return;
+    tick(performance.now());
+  }, 60);
+
+  // 调试用：?tpdebug=1 时可以在控制台里 window.__tpHunt.step(秒) 快进本局
+  // （后台标签页会被浏览器节流到 1 帧/秒，做端到端验证时靠它跳时间）
+  if (/[?&]tpdebug=1/.test(window.location.search)) {
+    window.__tpHunt = {
+      state,
+      step(seconds = 1) {
+        const n = Math.max(1, Math.round(seconds * 20));
+        for (let i = 0; i < n; i++) tick(performance.now() + i * 50);
+      },
+    };
+  }
 
   return {
     draw,
@@ -414,6 +461,8 @@ export function mountHuntStage(opts) {
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
+      if (watchdog) window.clearInterval(watchdog);
+      watchdog = 0;
       if (canvas) canvas.removeEventListener('pointerdown', onCanvasPointer);
       if (el.upgrade) el.upgrade.removeEventListener('click', onPanelClick);
       if (el.rooms) el.rooms.removeEventListener('click', onPanelClick);
@@ -443,13 +492,12 @@ export function huntLayoutHtml({ variant = 'solo' } = {}) {
       </div>
       <div class="tp-stage">
         <canvas id="ht-canvas" width="1600" height="1000" aria-label="猎梦模式战场"></canvas>
-        <div class="tp-hint" id="ht-hint">点击地图移动猎梦者，贴到房门/床附近会自动开拆；也可以用 WASD / 方向键走位。</div>
         <div class="tp-overlay" id="ht-overlay" hidden></div>
       </div>
       <div class="ht-upgrade-bar" id="ht-upgrade"></div>
       <p class="tp-tip-line">${pvp
-    ? '同屏非对称：一位真人操控猎梦者，其余玩家守床，可在右侧面板建造与升级。'
-    : '单人反向塔防：你操控猎梦者，对面是会自己布防的 AI 宿舍。'}</p>
+    ? '同屏非对称：点击地图或 WASD 走位，贴到房门 / 床会自动开拆；守床玩家在右侧面板建塔、升门、升床。'
+    : '单人反向塔防：点击地图或 WASD / 方向键走位，贴到房门 / 床会自动开拆；对面是会自己布防的 AI 宿舍。'}</p>
     </section>
     <aside class="tp-side">
       <section class="card ht-rooms-card">

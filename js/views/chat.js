@@ -432,7 +432,7 @@ export async function renderChats(ctxArg, convId) {
           <div class="modal-body">
             <div class="search-field">
               ${icon('search')}
-              <input id="friend-search-input" placeholder="搜索昵称或 QQ 号，找到更多同学…" maxlength="30" autocomplete="off">
+              <input id="friend-search-input" placeholder="搜索昵称、账号编号或邮箱，找到更多同学…" maxlength="30" autocomplete="off">
             </div>
             <div class="friend-results" id="friend-results">
               <div class="loading-box"><span class="spinner"></span><span>正在搜索…</span></div>

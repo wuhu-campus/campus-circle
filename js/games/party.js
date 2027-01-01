@@ -2,7 +2,8 @@
 
 import { icon, escapeHtml, toast, openModal, closeModal } from '../ui.js';
 import { gamesTop, rulesDetails, shuffle } from './common.js';
-import { portraitHtml, miniPortraitHtml } from './sanguosha-portraits.js';
+import { nameOrnamentHtml, miniOrnamentHtml } from './sanguosha-ornaments.js';
+import { openWerewolfFlow } from './werewolf-flow.js';
 
 // ============================================================================
 // 通用工具
@@ -127,11 +128,11 @@ function werewolfExtra(player, players) {
 
 const WEREWOLF_RULES = `
   <ul class="rules-list">
-    <li><b>阵营目标：</b>狼人阵营要淘汰所有神职或所有村民（屠边），或存活到狼人数量不少于好人；好人阵营要找出并投票放逐所有狼人。具体胜利条件以现场约定为准。</li>
-    <li><b>夜晚流程：</b>狼人睁眼互认并选择袭击目标 → 预言家查验一名玩家 → 女巫决定是否使用解药 / 毒药 → 守卫守护一名玩家（有守卫时）。</li>
-    <li><b>白天流程：</b>公布夜间出局情况 → 玩家依次发言 → 全体投票放逐 → 猎人可开枪（如适用）。</li>
-    <li><b>人数配置：</b>6-12 人局由工具自动分配狼人、神职与村民；狼人每晚可看到自己的狼队友。</li>
-    <li><b>线下主持：</b>本工具只负责身份分配与角色提示，不包含在线对战；夜间流程与发言规则请按现场约定执行。</li>
+    <li><b>阵营目标：</b>狼人阵营要淘汰所有神职或所有村民（屠边），或存活到狼人数量不少于好人；好人阵营要找出并投票放逐所有狼人。工具会按这个判定自动结算胜负。</li>
+    <li><b>夜晚流程：</b>狼人睁眼互认并选择袭击目标 → 预言家查验一名玩家 → 女巫决定解药 / 毒药 → 守卫守护一名玩家。设备按这个顺序传阅，每一步都先出「交给谁」的遮挡页。</li>
+    <li><b>白天流程：</b>公布夜间出局 → 存活玩家按座位顺序逐人传阅投票（每人一页，可弃票）→ 收齐后公布票数与放逐结果 → 猎人可开枪。</li>
+    <li><b>人数配置：</b>6-12 人局由工具自动分配狼人、神职与村民；本局在场角色决定夜晚有几步任务（没有守卫就没有守卫环节）。</li>
+    <li><b>线下主持：</b>本工具负责发牌、夜晚任务、逐人投票与胜负结算；发言与讨论仍请按现场约定执行，主持人可随时查看身份总览。</li>
   </ul>`;
 
 // ============================================================================
@@ -513,16 +514,16 @@ export function generalCardHtml(ref, role) {
     : '';
   return `<div class="sgs-general k-${KINGDOM_KEYS[g.kingdom] || 'qun'}">
     <div class="sgs-general-head">
-      <span class="sgs-portrait-wrap">${portraitHtml(g)}
-        <span class="sgs-kingdom">${escapeHtml(g.kingdom || '群')}</span>
-      </span>
       <div class="sgs-general-title">
         <span class="sgs-general-label">${icon('crown')} 你的武将</span>
-        <b class="sgs-general-name">${escapeHtml(g.name)}</b>
+        ${nameOrnamentHtml(g, escapeHtml(g.name))}
       </div>
-      <div class="sgs-general-hp" role="img" aria-label="体力上限 ${max} 点">
-        <span class="sgs-hearts">${hearts}</span>
-        <span class="sgs-hp-text">${max} / ${max}</span>
+      <div class="sgs-general-meta">
+        <span class="sgs-kingdom sgs-kingdom-inline">${escapeHtml(g.kingdom || '群')}</span>
+        <div class="sgs-general-hp" role="img" aria-label="体力上限 ${max} 点">
+          <span class="sgs-hearts">${hearts}</span>
+          <span class="sgs-hp-text">${max} / ${max}</span>
+        </div>
       </div>
     </div>
     <div class="sgs-general-note">${escapeHtml(hpNote)}</div>
@@ -606,8 +607,9 @@ export const PARTY_CONFIGS = {
     },
     guide: [
       '点击「开始发牌」后，设备会依次交给每位玩家单独查看身份，请勿让其他人偷看。',
-      '狼人夜晚睁眼互认队友；预言家查验、女巫用药、守卫守护、猎人开枪等请按现场约定执行。',
-      '需要主持全局时，可点击「主持人身份总览」查看所有身份（仅限主持人查看）。',
+      '看完身份点「完成，进入夜晚流程」，工具会按在场角色排出今晚的任务顺序：狼人 → 预言家 → 女巫 → 守卫，每一步都先出遮挡页。',
+      '天亮公布出局名单后进入投票：存活玩家按座位顺序逐人传阅投票，收齐后统一公布票数与放逐结果，平票会自动给出重投入口。',
+      '猎人出局会自动弹出开枪页；胜负（屠边 / 狼人达到人数）由工具判定，需要主持全局时可点「主持人身份总览」。',
     ],
   },
   avalon: {
@@ -768,7 +770,8 @@ export function renderParty(gameId) {
           </div>
           <div class="party-result-summary" id="party-result-summary"></div>
           <div class="party-result-actions">
-            <button type="button" class="btn btn-primary" id="party-host">${icon('shield')}<span>主持人身份总览</span></button>
+            ${cfg.id === 'werewolf' ? `<button type="button" class="btn btn-primary" id="party-werewolf-flow">${icon('moon')}<span>开始流程 · 进入夜晚</span></button>` : ''}
+            <button type="button" class="btn ${cfg.id === 'werewolf' ? 'btn-ghost' : 'btn-primary'}" id="party-host">${icon('shield')}<span>主持人身份总览</span></button>
             <button type="button" class="btn btn-ghost" id="party-reopen-pass">${icon('eye')}<span>重新传阅身份</span></button>
             <button type="button" class="btn btn-ghost" id="party-redeal">${icon('refresh')}<span>重新发牌</span></button>
             <button type="button" class="btn btn-ghost" id="party-reset">${icon('undo')}<span>返回设置</span></button>
@@ -931,7 +934,7 @@ export function renderParty(gameId) {
                   <h2>所有玩家都已查看身份</h2>
                   <p>把设备收好，现在可以开始 ${escapeHtml(cfg.title)} 啦！</p>
                   <div class="party-done-actions">
-                    <button type="button" class="btn btn-primary btn-block" id="party-start-game">${icon('check')}<span>完成，开始游戏</span></button>
+                    <button type="button" class="btn btn-primary btn-block" id="party-start-game">${icon('check')}<span>${cfg.id === 'werewolf' ? '完成，进入夜晚流程' : '完成，开始游戏'}</span></button>
                     <button type="button" class="btn btn-ghost btn-block" id="party-replay-pass">${icon('eye')}<span>再看一遍</span></button>
                   </div>
                 </div>
@@ -940,6 +943,17 @@ export function renderParty(gameId) {
             const replayBtn = modalEl.querySelector('#party-replay-pass');
             startBtn.addEventListener('click', () => {
               closeActiveModal();
+              if (cfg.id === 'werewolf') {
+                resultStatusEl.textContent = '身份确认完毕，正在进入夜晚流程：狼人 → 预言家 → 女巫 → 守卫，然后按人数依次投票。';
+                openWerewolfFlow(state.players, {
+                  onRestart: () => {
+                    const names = state.players.map((p) => p.name);
+                    applyDeal(names);
+                    openPassModal(0);
+                  },
+                });
+                return;
+              }
               resultStatusEl.textContent = '传阅已完成，祝你们玩得开心，游戏开始！';
               toast('身份确认完毕，游戏开始！', 'success', 2200);
             });
@@ -1024,7 +1038,7 @@ export function renderParty(gameId) {
             <div class="party-host-main">
               <div class="party-host-name">${escapeHtml(p.name)}</div>
               <div class="party-host-role">${p.role.emoji || ''} ${escapeHtml(p.role.name)}</div>
-              ${p.general ? `<div class="party-host-general">${miniPortraitHtml(findGeneral(p.general))}${icon('crown')} ${escapeHtml(generalBrief(p.general, p.role))}</div>` : ''}
+              ${p.general ? `<div class="party-host-general">${miniOrnamentHtml(findGeneral(p.general))}${icon('crown')} ${escapeHtml(generalBrief(p.general, p.role))}</div>` : ''}
             </div>
             <span class="party-host-camp">${escapeHtml(p.role.camp)}</span>
           </div>`).join('');
@@ -1064,6 +1078,20 @@ export function renderParty(gameId) {
       });
 
       hostBtn.addEventListener('click', openHostModal);
+      const flowBtn = page.querySelector('#party-werewolf-flow');
+      if (flowBtn && cfg.id === 'werewolf') {
+        flowBtn.addEventListener('click', () => {
+          if (!state.players) return;
+          openWerewolfFlow(state.players, {
+            onHost: openHostModal,
+            onRestart: () => {
+              const names = state.players.map((p) => p.name);
+              applyDeal(names);
+              openPassModal(0);
+            },
+          });
+        });
+      }
       reopenBtn.addEventListener('click', () => openPassModal(0));
       redealBtn.addEventListener('click', () => {
         if (!state.players) return;

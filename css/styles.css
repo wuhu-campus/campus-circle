@@ -3594,21 +3594,24 @@ html[data-mode="dark"] .fx-stars .fx-p { color: #fde68a; text-shadow: 0 0 10px r
 .sgs-general.k-qun { --k: #a9762d; }
 .sgs-general-head { display: flex; align-items: center; gap: 9px; }
 .sgs-kingdom { flex: none; width: 26px; height: 26px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #fff; background: var(--k, #64748b); box-shadow: 0 4px 10px -6px var(--k, #64748b); }
-.sgs-general-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+.sgs-general-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; line-height: 1.25; }
 .sgs-general-label { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.6px; color: var(--k, var(--text-2)); }
 .sgs-general-label .ic { width: 12px; height: 12px; vertical-align: 0; }
 .sgs-general-name { font-size: 19px; font-weight: 800; color: var(--text); letter-spacing: 0.5px; }
+/* 名牌纹章：12×12 像素纹章按整 2 倍（24px）放大，左右各一枚把名字夹住 */
+.sgs-nameplate { display: inline-flex; align-items: center; gap: 5px; }
+.sgs-orn { flex: none; width: 24px; height: 24px; display: block; opacity: .95; }
+.sgs-orn.is-flip { transform: scaleX(-1); }
+.sgs-orn-mini { display: inline-flex; flex: none; margin-right: 5px; vertical-align: -4px; }
+.sgs-orn-mini .sgs-orn { width: 18px; height: 18px; }
+.sgs-general-meta { flex: none; display: flex; align-items: center; gap: 7px; }
+.sgs-kingdom.sgs-kingdom-inline { width: 22px; height: 22px; border-radius: 7px; font-size: 11.5px; box-shadow: none; }
 .sgs-general-hp { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .sgs-hearts { display: inline-flex; align-items: center; gap: 2px; }
 .sgs-heart { font-size: 14px; line-height: 1; color: #e0362f; font-style: normal; }
 .sgs-heart::before { content: '♥'; }
 .sgs-heart.is-bonus { color: #f59e0b; }
 .sgs-hp-text { font-size: 11px; font-weight: 800; color: var(--text-3); font-variant-numeric: tabular-nums; }
-/* 武将像素立绘：36×44 的像素图按整 2 倍放大显示（非整数倍会让像素格变糊） */
-.sgs-portrait-wrap { position: relative; flex: none; width: 72px; height: 88px; }
-.sgs-portrait { display: block; width: 72px; height: 88px; border-radius: 10px; image-rendering: pixelated; background: color-mix(in srgb, var(--k, #64748b) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--k, #64748b) 40%, var(--card)); box-shadow: 0 8px 16px -12px rgba(15, 23, 42, .55); }
-.sgs-portrait-wrap > .sgs-kingdom { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; border-radius: 7px; font-size: 11px; box-shadow: 0 0 0 2px var(--card); }
-.sgs-portrait-sm { display: inline-block; width: 36px; height: 44px; border-radius: 6px; margin-right: 6px; vertical-align: -14px; box-shadow: none; }
 .sgs-general-note { margin-top: 6px; font-size: 11.5px; color: var(--text-3); line-height: 1.55; }
 .sgs-skill-head { margin: 9px 0 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; color: var(--text-3); }
 .sgs-skills { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
@@ -3912,3 +3915,79 @@ html[data-mode="dark"] .library-files-title h3 .ic { color: #7dd3fc; }
   .library-add-btn span { display: inline; }
 }
 
+
+
+/* ---------- 狼人杀 · 线下流程（夜晚任务轮流 / 逐人投票 / 结算） ---------- */
+.ww-modal .modal-body { padding-bottom: 4px; }
+.ww-head { align-items: flex-start; }
+.ww-head-main { display: flex; flex-direction: column; gap: 2px; }
+.ww-head-main .eyebrow { font-size: 10px; font-weight: 800; letter-spacing: 1.4px; color: var(--primary); }
+.ww-head-main h3 { margin: 0; }
+.ww-body { display: flex; flex-direction: column; gap: 10px; }
+.ww-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11.5px; font-weight: 700; }
+.ww-step { padding: 3px 9px; border-radius: 999px; background: var(--border-soft); color: var(--text-3); }
+.ww-step.is-done { background: color-mix(in srgb, #10b981 14%, var(--card)); color: #047857; }
+.ww-step.is-now { background: var(--primary); color: #fff; box-shadow: 0 6px 14px -8px var(--primary); }
+.ww-step-arrow { width: 10px; height: 1px; background: var(--border); display: inline-block; }
+.ww-cover { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 6px 4px 2px; }
+.ww-cover-emoji { font-size: 34px; line-height: 1; }
+.ww-cover .eyebrow { font-size: 10px; font-weight: 800; letter-spacing: 1.6px; color: var(--primary); }
+.ww-cover h2 { margin: 2px 0 0; font-size: 17px; font-weight: 800; color: var(--text-2); }
+.ww-cover-note { margin: 2px 0 0; font-size: 12.8px; line-height: 1.7; color: var(--text-2); max-width: 320px; }
+.ww-cover-tip { margin: 0 0 8px; font-size: 11.5px; color: var(--text-3); }
+.ww-cover .btn { height: 42px; }
+.ww-card { padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border-soft); }
+.ww-lead { margin: 0 0 8px; font-size: 12.6px; line-height: 1.7; color: var(--text-2); }
+.ww-lead b { color: var(--text); }
+.ww-targets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ww-target { display: flex; align-items: center; gap: 6px; padding: 9px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 700; cursor: pointer; transition: transform .12s, border-color .12s, background .12s; }
+.ww-target:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+.ww-target.is-pick { background: color-mix(in srgb, var(--primary) 10%, var(--card)); border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
+.ww-seat { flex: none; width: 20px; height: 20px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #fff; background: var(--text-3); }
+.ww-target.is-pick .ww-seat { background: var(--primary); }
+.ww-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-actions { display: flex; flex-direction: column; gap: 8px; }
+.ww-actions .btn { height: 42px; }
+.ww-victim { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 9px 11px; border-radius: 10px; background: color-mix(in srgb, #ef4444 9%, var(--card)); border: 1px solid color-mix(in srgb, #ef4444 26%, var(--card)); font-size: 12.6px; color: #b91c1c; }
+.ww-victim .ic { width: 16px; height: 16px; flex: none; }
+.ww-reveal { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 10px 4px 6px; border-radius: 12px; background: var(--tone-soft, var(--border-soft)); }
+.ww-reveal-emoji { font-size: 30px; line-height: 1; }
+.ww-reveal h3 { margin: 2px 0 0; font-size: 16px; font-weight: 800; color: var(--text); }
+.ww-reveal-camp { margin: 0; font-size: 20px; font-weight: 900; color: var(--tone-text, var(--text)); letter-spacing: 1px; }
+.ww-reveal-note { margin: 4px 0 0; font-size: 11.5px; color: var(--text-3); max-width: 280px; }
+.ww-dawn { display: flex; align-items: center; gap: 8px; padding: 10px 11px; border-radius: 10px; background: color-mix(in srgb, #ef4444 8%, var(--card)); border: 1px solid color-mix(in srgb, #ef4444 22%, var(--card)); font-size: 12.8px; color: #b91c1c; font-weight: 700; }
+.ww-dawn.is-peaceful { background: color-mix(in srgb, #10b981 9%, var(--card)); border-color: color-mix(in srgb, #10b981 24%, var(--card)); color: #047857; }
+.ww-dawn .ic { width: 17px; height: 17px; flex: none; }
+.ww-dawn-row { display: flex; align-items: center; gap: 7px; padding: 5px 0; font-size: 12.6px; color: var(--text-2); }
+.ww-dawn-row .ic { width: 15px; height: 15px; flex: none; color: var(--danger, #ef4444); }
+.ww-progress { height: 5px; border-radius: 999px; background: var(--border-soft); overflow: hidden; }
+.ww-progress-bar { display: block; height: 100%; background: var(--primary); border-radius: 999px; transition: width .25s; }
+.ww-tally { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.ww-tally-row { display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 8px; font-size: 12px; }
+.ww-tally-name { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-tally-bar { height: 8px; border-radius: 999px; background: var(--border-soft); overflow: hidden; }
+.ww-tally-bar i { display: block; height: 100%; background: var(--text-3); border-radius: 999px; }
+.ww-tally-row.is-top .ww-tally-name { color: var(--text); font-weight: 800; }
+.ww-tally-row.is-top .ww-tally-bar i { background: var(--primary); }
+.ww-tally-num { text-align: right; font-weight: 800; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ww-over { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 12px 8px; border-radius: 12px; }
+.ww-over.is-good { background: color-mix(in srgb, #10b981 11%, var(--card)); }
+.ww-over.is-wolf { background: color-mix(in srgb, #8b5cf6 12%, var(--card)); }
+.ww-over-emoji { font-size: 32px; line-height: 1; }
+.ww-over h3 { margin: 2px 0 0; font-size: 18px; font-weight: 900; color: var(--text); }
+.ww-over p { margin: 2px 0 0; font-size: 12.6px; color: var(--text-2); }
+.ww-ids { display: flex; flex-direction: column; gap: 4px; }
+.ww-id-row { display: grid; grid-template-columns: 24px 1fr auto 40px; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 9px; background: var(--card); border: 1px solid var(--border-soft); font-size: 12.4px; }
+.ww-id-row.is-out { opacity: .58; }
+.ww-id-seat { width: 20px; height: 20px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #fff; background: var(--text-3); }
+.ww-id-name { color: var(--text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-id-role { color: var(--tone-text, var(--text-2)); font-weight: 800; }
+.ww-id-state { text-align: right; font-size: 11px; color: var(--text-3); }
+.ww-log { margin-top: 2px; font-size: 12px; color: var(--text-3); }
+.ww-log summary { cursor: pointer; font-weight: 700; }
+.ww-log ul { margin: 6px 0 0; padding-left: 18px; }
+.ww-log li { line-height: 1.7; }
+@media (max-width: 420px) {
+  .ww-targets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ww-tally-row { grid-template-columns: 80px 1fr 38px; }
+}

@@ -164,7 +164,8 @@ export function render(opts = {}) {
       </button>`);
     }
     const aiBtns = [];
-    for (let n = 0; n <= MAX_ROOMS; n++) {
+    const aiMax = hunt ? MAX_ROOMS : MAX_ROOMS - 1;
+    for (let n = 0; n <= aiMax; n++) {
       const cur = hunt ? hAi : aiCount;
       const active = n === cur ? ' active' : '';
       const dis = hunt

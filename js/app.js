@@ -682,7 +682,7 @@ async function refreshMe() {
 async function logout() {
   const ok = await confirmDialog({
     title: '退出登录',
-    text: '确定要退出当前 QQ 账号吗？',
+    text: '确定要退出当前账号吗？',
     confirmText: '退出登录',
     danger: true,
   });

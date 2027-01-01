@@ -115,9 +115,9 @@ export async function renderMe(ctxArg, query = {}) {
           ${roleBadgeHtml(user, 'role-badge-lg')}
           ${levelBadgeHtml(user, 'level-badge-lg')}
           ${titleBadgeHtml(user, 'title-badge-lg')}
-          <span class="qq-badge">${icon('shield')} ${user.hasPassword ? 'QQ 号 + 密码' : 'QQ 登录'}</span>
+          <span class="qq-badge">${icon('shield')} ${user.email ? '邮箱已验证' : '账号密码'}</span>
         </div>
-        <div class="profile-account">${escapeHtml(user.accountLabel || '')}</div>
+        <div class="profile-account">${escapeHtml(user.accountLabel || '')}${user.email ? ' · ' + escapeHtml(user.email) : ''}${user.phone ? ' · ' + escapeHtml(user.phone) : ''}</div>
         <p class="profile-bio">${escapeHtml(bio)}</p>
         <div class="profile-tags">
           ${user.school ? `<span class="meta-pill">🏫 ${escapeHtml(user.school)}</span>` : ''}
@@ -460,7 +460,7 @@ export async function renderMe(ctxArg, query = {}) {
         ${hasPassword ? `<div class="field">
           <label for="pwd-current">当前密码</label>
           <input id="pwd-current" name="currentPassword" type="password" maxlength="64" autocomplete="current-password" placeholder="请输入当前使用的密码">
-        </div>` : `<div class="demo-note">${icon('info')}<span>当前账号尚未设置密码。设置后即可使用「QQ 号 + 密码」登录，不再依赖演示模式。</span></div>`}
+        </div>` : `<div class="demo-note">${icon('info')}<span>当前账号还没有密码。设置后即可用「账号 ${escapeHtml(String(user.accountNo || '—'))} + 密码」登录。</span></div>`}
         <div class="field">
           <label for="pwd-new">新密码 <span class="label-hint">6-64 位</span></label>
           <input id="pwd-new" name="newPassword" type="password" maxlength="64" autocomplete="new-password" placeholder="请输入新密码">
@@ -526,7 +526,7 @@ export async function renderMe(ctxArg, query = {}) {
         });
         ctxArg.state.user = res.user;
         closeModal();
-        toast(hasPassword ? '密码已修改' : '密码设置成功，下次可使用 QQ 号 + 密码登录', 'success');
+        toast(hasPassword ? '密码已修改' : '密码设置成功，下次可用账号 + 密码登录', 'success');
         if (typeof ctx.updateSidebarUser === 'function') ctx.updateSidebarUser();
         if (typeof ctx.refreshMe === 'function') ctx.refreshMe();
         ctx.navigate('#/me?tab=' + tab);

@@ -1,19 +1,17 @@
-// 登录页：QQ 号 + 密码登录 / 注册（自建账号，无需 QQ 互联开发者）
-// 同时兼容：真实 QQ 互联 OAuth、演示模式免密登录（由后端 auth/config 开关控制）
+// 登录页：发布账号体系
+// 登录 = 账号编号（100 起）/ 手机号 / 邮箱 + 密码
+// 注册 = 邮箱验证码 + 昵称 + 密码（系统顺次发放账号编号，从 100 开始）
+// 找回 = 邮箱验证码 + 新密码
 
-import { icon, qqLogo, escapeHtml, openModal, closeModal, toast, brandMarkHtml } from '../ui.js';
+import { icon, escapeHtml, toast, brandMarkHtml } from '../ui.js';
 import { api } from '../api.js';
 import { ctx } from '../context.js';
 import { LOCAL_PACKAGE_URL } from '../download-info.js';
 
 export function renderLogin(errorMsg) {
-  const cfg = ctx.state.authConfig || { demo: true };
-  const qqConfigured = !!cfg.qqConfigured;
-  const demoLogin = cfg.demoLogin !== undefined
-    ? !!cfg.demoLogin
-    : (!!cfg.demo && !qqConfigured);
-  const passwordLogin = !!cfg.passwordLogin;
-  const showQqButton = qqConfigured || demoLogin;
+  const cfg = ctx.state.authConfig || {};
+  const mailConfigured = cfg.mailConfigured !== false;
+  const startNo = cfg.accountStart || 100;
 
   return `<div class="login-page">
     <section class="login-hero">
@@ -40,50 +38,63 @@ export function renderLogin(errorMsg) {
       <div class="login-card">
         <div class="login-card-head">
           <h2>欢迎来到芜湖一中校园圈</h2>
-          <p>${passwordLogin ? '使用 QQ 号 + 密码登录 / 注册' : '使用 QQ 账号一键登录 / 注册'}</p>
+          <p>账号由系统顺次发放（从 ${startNo} 开始），注册需绑定邮箱并验证</p>
         </div>
         ${errorMsg ? `<div class="form-error">${escapeHtml(errorMsg)}</div>` : ''}
-        ${passwordLogin ? `
         <form class="login-password-form" id="password-login-form" novalidate>
           <div class="auth-mode-tabs" role="tablist" aria-label="登录或注册">
             <button type="button" class="auth-mode-tab active" data-auth-mode="login" role="tab" aria-selected="true">登录</button>
             <button type="button" class="auth-mode-tab" data-auth-mode="register" role="tab" aria-selected="false">注册新账号</button>
           </div>
-          <div class="field">
-            <label for="login-qq">QQ 号</label>
-            <input id="login-qq" name="qqNumber" inputmode="numeric" maxlength="11" autocomplete="username" placeholder="请输入 5-11 位 QQ 号">
+
+          <div class="field" id="login-id-field">
+            <label for="login-identifier">账号 / 手机号 / 邮箱</label>
+            <input id="login-identifier" name="identifier" autocomplete="username" maxlength="64" placeholder="例如 100，或 138****8000，或 you@qq.com">
           </div>
+
+          <div class="field" id="login-email-field" hidden>
+            <label for="login-email">邮箱 <span class="label-hint">用于接收验证码</span></label>
+            <input id="login-email" name="email" type="email" autocomplete="email" maxlength="64" placeholder="例如 xiaoman@qq.com">
+          </div>
+
+          <div class="field" id="login-code-field" hidden>
+            <label for="login-code">验证码</label>
+            <div class="field-inline">
+              <input id="login-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码">
+              <button type="button" class="btn btn-ghost" id="login-code-btn">获取验证码</button>
+            </div>
+            <p class="field-tip" id="login-code-tip" hidden></p>
+          </div>
+
           <div class="field" id="login-nick-field" hidden>
             <label for="login-nick">昵称 <span class="label-hint">注册后可在「我的」修改</span></label>
             <input id="login-nick" name="nickname" maxlength="16" autocomplete="nickname" placeholder="给自己起个昵称，例如：小明同学">
           </div>
-          <div class="field" id="login-invite-field" hidden>
-            <label for="login-invite">邀请码 <span class="label-hint">向班级群管理员索取</span></label>
-            <input id="login-invite" name="inviteCode" maxlength="24" autocomplete="off" placeholder="例如 WHYZ-2027">
+
+          <div class="field" id="login-phone-field" hidden>
+            <label for="login-phone">手机号 <span class="label-hint">选填，绑定后也能用它登录</span></label>
+            <input id="login-phone" name="phone" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="11 位手机号（可留空）">
           </div>
+
           <div class="field">
-            <label for="login-password">密码</label>
+            <label for="login-password" id="login-password-label">密码</label>
             <input id="login-password" name="password" type="password" maxlength="64" autocomplete="current-password" placeholder="6-64 位密码">
           </div>
+
           <div class="field" id="login-confirm-field" hidden>
             <label for="login-confirm">确认密码</label>
             <input id="login-confirm" name="confirmPassword" type="password" maxlength="64" autocomplete="new-password" placeholder="请再次输入密码">
           </div>
+
           <div class="form-error" id="login-error" hidden></div>
           <button class="btn btn-primary btn-lg btn-block" type="submit" id="password-submit">${icon('lock')}<span>登录</span></button>
-        </form>` : ''}
-        ${showQqButton ? `
-          ${passwordLogin ? `<div class="login-divider"><span>或</span></div>` : ''}
-          <button class="btn btn-qq btn-lg btn-block" id="btn-qq-login" type="button">
-            ${qqLogo(28)}<span>${qqConfigured ? 'QQ 一键登录' : '演示模式登录（无需密码）'}</span>
-          </button>
-          ${qqConfigured
-            ? `<p class="login-real-tip">${icon('shield')} 将跳转到 QQ 互联官方页面完成授权</p>`
-            : `<div class="demo-hint">
-                <span class="demo-badge">演示模式</span>
-                <p>无需密码即可体验完整功能；正式使用请优先使用 QQ 号 + 密码登录。</p>
-              </div>`}
-        ` : ''}
+          <div class="login-aux">
+            <a href="javascript:void(0)" id="login-forgot">忘记密码？</a>
+            <span class="login-aux-sep">·</span>
+            <span class="login-aux-hint">账号是系统发放的编号，登录后在「我的」可见</span>
+          </div>
+        </form>
+        ${mailConfigured ? '' : '<p class="login-real-tip">' + icon('info') + ' 当前未配置发信服务：验证码会显示在下方提示里，配置 MAIL_API_KEY 后改为真实发邮件</p>'}
         <div class="login-agree">登录即代表同意 <a href="javascript:void(0)">《用户协议》</a> 与 <a href="javascript:void(0)">《隐私政策》</a></div>
       </div>
       <div class="login-foot" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center">
@@ -100,42 +111,26 @@ export function renderLogin(errorMsg) {
 export function bindLogin(root, onSuccess) {
   const form = root.querySelector('#password-login-form');
   if (form) bindPasswordForm(root, form, onSuccess);
-
-  const btn = root.querySelector('#btn-qq-login');
-  if (!btn) return;
-  btn.addEventListener('click', async () => {
-    const cfg = ctx.state.authConfig || { demo: true };
-    if (cfg.qqConfigured) {
-      btn.disabled = true;
-      try {
-        const res = await api('/api/auth/qq/url');
-        if (res.url) {
-          window.location.href = res.url;
-          return;
-        }
-        // 服务端未配置真实 QQ，退回演示弹窗
-        openDemoModal(onSuccess);
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        btn.disabled = false;
-      }
-      return;
-    }
-    openDemoModal(onSuccess);
-  });
 }
 
 function bindPasswordForm(root, form, onSuccess) {
-  const qqInput = form.querySelector('#login-qq');
-  const nickInput = form.querySelector('#login-nick');
-  const passInput = form.querySelector('#login-password');
-  const confirmInput = form.querySelector('#login-confirm');
+  const idField = form.querySelector('#login-id-field');
+  const idInput = form.querySelector('#login-identifier');
+  const emailField = form.querySelector('#login-email-field');
+  const emailInput = form.querySelector('#login-email');
+  const codeField = form.querySelector('#login-code-field');
+  const codeInput = form.querySelector('#login-code');
+  const codeBtn = form.querySelector('#login-code-btn');
+  const codeTip = form.querySelector('#login-code-tip');
   const nickField = form.querySelector('#login-nick-field');
+  const nickInput = form.querySelector('#login-nick');
+  const phoneField = form.querySelector('#login-phone-field');
+  const phoneInput = form.querySelector('#login-phone');
+  const passInput = form.querySelector('#login-password');
+  const passLabel = form.querySelector('#login-password-label');
+  const confirmInput = form.querySelector('#login-confirm');
   const confirmField = form.querySelector('#login-confirm-field');
-  const inviteField = form.querySelector('#login-invite-field');
-  const inviteInput = form.querySelector('#login-invite');
-  const inviteRequired = !!(ctx.state.authConfig && ctx.state.authConfig.inviteRequired);
+  const forgotLink = form.querySelector('#login-forgot');
   const errBox = form.querySelector('#login-error');
   const submitBtn = form.querySelector('#password-submit');
   let mode = 'login';
@@ -144,56 +139,99 @@ function bindPasswordForm(root, form, onSuccess) {
     errBox.textContent = msg;
     errBox.hidden = false;
   }
+  function hideErr() {
+    errBox.hidden = true;
+  }
+
   function setMode(next) {
     mode = next;
+    const isLogin = mode === 'login';
     const isRegister = mode === 'register';
+    const isReset = mode === 'reset';
+    idField.hidden = !isLogin;
+    emailField.hidden = isLogin;
+    codeField.hidden = isLogin;
     nickField.hidden = !isRegister;
-    confirmField.hidden = !isRegister;
-    if (inviteField) inviteField.hidden = !(isRegister && inviteRequired);
+    phoneField.hidden = !isRegister;
+    confirmField.hidden = !(isRegister || isReset);
+    passLabel.textContent = isReset ? '新密码' : '密码';
+    passInput.setAttribute('autocomplete', isLogin ? 'current-password' : 'new-password');
+    submitBtn.innerHTML = isLogin
+      ? `${icon('lock')}<span>登录</span>`
+      : isRegister ? `${icon('check')}<span>注册并登录</span>` : `${icon('refresh')}<span>重置密码</span>`;
     root.querySelectorAll('.auth-mode-tab').forEach((tab) => {
       const active = tab.dataset.authMode === mode;
       tab.classList.toggle('active', active);
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
     });
-    submitBtn.innerHTML = isRegister
-      ? `${icon('check')}<span>注册并登录</span>`
-      : `${icon('lock')}<span>登录</span>`;
-    passInput.setAttribute('autocomplete', isRegister ? 'new-password' : 'current-password');
-    errBox.hidden = true;
+    forgotLink.textContent = isLogin ? '忘记密码？' : '返回登录';
+    hideErr();
   }
 
   root.querySelectorAll('.auth-mode-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       setMode(tab.dataset.authMode === 'register' ? 'register' : 'login');
-      if (mode === 'register') qqInput.focus();
+      if (mode === 'register') emailInput.focus();
     });
+  });
+
+  forgotLink.addEventListener('click', () => {
+    if (mode === 'reset') {
+      setMode('login');
+      idInput.focus();
+      return;
+    }
+    setMode('reset');
+    emailInput.focus();
+  });
+
+  // 发送邮箱验证码（注册 / 找回密码共用）
+  codeBtn.addEventListener('click', async () => {
+    hideErr();
+    const email = emailInput.value.trim();
+    if (!email) {
+      showErr('请先填写邮箱');
+      emailInput.focus();
+      return;
+    }
+    const purpose = mode === 'reset' ? 'reset' : 'register';
+    codeBtn.disabled = true;
+    const original = codeBtn.textContent;
+    codeBtn.textContent = '发送中…';
+    try {
+      const res = await api('/api/auth/email-code', { method: 'POST', body: { email, purpose }, silent: true });
+      if (res.devCode) {
+        codeTip.hidden = false;
+        codeTip.textContent = `本地未配置发信服务，本次验证码：${res.devCode}（${Math.round((res.expiresIn || 600) / 60)} 分钟内有效）`;
+        codeInput.value = res.devCode;
+      } else {
+        codeTip.hidden = false;
+        codeTip.textContent = res.message || '验证码已发送，请查收邮箱';
+      }
+      toast('验证码已发送', 'success');
+      let left = 60;
+      const timer = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(timer);
+          codeBtn.disabled = false;
+          codeBtn.textContent = '重新获取';
+        } else {
+          codeBtn.textContent = `${left}s 后重发`;
+        }
+      }, 1000);
+    } catch (err) {
+      showErr(err.message || '验证码发送失败');
+      codeBtn.disabled = false;
+      codeBtn.textContent = original;
+    }
   });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    errBox.hidden = true;
-    const qqNumber = qqInput.value.trim();
-    const nickname = nickInput.value.trim();
+    hideErr();
+
     const password = passInput.value;
-    const confirm = confirmInput.value;
-    const inviteCode = inviteInput ? inviteInput.value.trim() : '';
-    if (!/^\d{5,11}$/.test(qqNumber)) {
-      showErr('QQ 号需为 5-11 位数字');
-      qqInput.focus();
-      return;
-    }
-    if (mode === 'register') {
-      if (!nickname) {
-        showErr('请填写昵称');
-        nickInput.focus();
-        return;
-      }
-      if (Array.from(nickname).length > 16) {
-        showErr('昵称最多 16 个字');
-        nickInput.focus();
-        return;
-      }
-    }
     const passLen = Array.from(password).length;
     if (passLen < 6 || passLen > 64) {
       showErr('密码需为 6-64 位');
@@ -205,34 +243,80 @@ function bindPasswordForm(root, form, onSuccess) {
       passInput.focus();
       return;
     }
-    if (mode === 'register' && password !== confirm) {
-      showErr('两次输入的密码不一致');
-      confirmInput.focus();
-      return;
-    }
-    if (mode === 'register' && inviteRequired && !inviteCode) {
-      showErr('请填写邀请码（班级群公告里提供）');
-      if (inviteInput) inviteInput.focus();
-      return;
+
+    let payload;
+    let endpoint;
+    if (mode === 'login') {
+      const identifier = idInput.value.trim();
+      if (!identifier) {
+        showErr('请输入账号、手机号或邮箱');
+        idInput.focus();
+        return;
+      }
+      payload = { identifier, password };
+      endpoint = '/api/auth/login';
+    } else {
+      const email = emailInput.value.trim();
+      const code = codeInput.value.trim();
+      if (!email) {
+        showErr('请填写邮箱');
+        emailInput.focus();
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        showErr('请输入 6 位验证码，或点「获取验证码」');
+        codeInput.focus();
+        return;
+      }
+      if (password !== confirmInput.value) {
+        showErr('两次输入的密码不一致');
+        confirmInput.focus();
+        return;
+      }
+      if (mode === 'reset') {
+        payload = { email, code, newPassword: password };
+        endpoint = '/api/auth/password-reset';
+      } else {
+        const nickname = nickInput.value.trim();
+        if (!nickname) {
+          showErr('请填写昵称');
+          nickInput.focus();
+          return;
+        }
+        if (Array.from(nickname).length > 16) {
+          showErr('昵称最多 16 个字');
+          nickInput.focus();
+          return;
+        }
+        const phone = phoneInput.value.trim();
+        if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+          showErr('手机号格式不正确（11 位，1 开头）');
+          phoneInput.focus();
+          return;
+        }
+        payload = { email, code, nickname, password, phone };
+        endpoint = '/api/auth/register';
+      }
     }
 
     submitBtn.disabled = true;
     const original = submitBtn.innerHTML;
-    submitBtn.innerHTML = `<span class="spinner light"></span><span>${mode === 'register' ? '注册中…' : '登录中…'}</span>`;
+    submitBtn.innerHTML = `<span class="spinner light"></span><span>${mode === 'login' ? '登录中…' : mode === 'register' ? '注册中…' : '重置中…'}</span>`;
     try {
-      const res = mode === 'register'
-        ? await api('/api/auth/qq/register', {
-          method: 'POST',
-          body: { qqNumber, nickname, password, inviteCode },
-          silent: true,
-        })
-        : await api('/api/auth/qq/login', {
-          method: 'POST',
-          body: { qqNumber, password },
-          silent: true,
-        });
-      closeModal();
-      toast(mode === 'register' ? `注册成功，欢迎 ${res.user.nickname}！` : `欢迎回来，${res.user.nickname}！`, 'success');
+      const res = await api(endpoint, { method: 'POST', body: payload, silent: true });
+      if (mode === 'reset') {
+        toast('密码已重置，请用新密码登录', 'success');
+        setMode('login');
+        passInput.value = '';
+        confirmInput.value = '';
+        idInput.value = payload.email;
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = original;
+        return;
+      }
+      toast(mode === 'register'
+        ? `注册成功，你的账号是 ${res.user.accountNo}，欢迎 ${res.user.nickname}！`
+        : `欢迎回来，${res.user.nickname}！`, 'success');
       submitBtn.innerHTML = `<span class="spinner light"></span><span>正在进入…</span>`;
       Promise.resolve(onSuccess(res)).catch((err) => {
         showErr((err && err.message) || '进入失败，请重试');
@@ -247,94 +331,6 @@ function bindPasswordForm(root, form, onSuccess) {
   });
 
   setTimeout(() => {
-    if (!qqInput.value) qqInput.focus();
-  }, 120);
-}
-
-function openDemoModal(onSuccess) {
-  const quick = (ctx.state.authConfig && ctx.state.authConfig.quickAccounts) || [];
-  const overlay = openModal(`
-    <div class="modal-head">
-      <div class="qq-modal-title">
-        ${qqLogo(42)}
-        <div>
-          <h3>QQ 授权登录</h3>
-          <p>演示模式 · 无需真实 QQ 账号</p>
-        </div>
-      </div>
-      <button class="icon-btn" data-close aria-label="关闭">${icon('close')}</button>
-    </div>
-    <form class="modal-body demo-form" id="demo-login-form" novalidate>
-      <div class="field">
-        <label for="demo-qq">QQ 号</label>
-        <input id="demo-qq" name="qqNumber" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="已有 QQ 号直接登录；留空自动分配新号">
-      </div>
-      <div class="field">
-        <label for="demo-nick">昵称 <span class="label-hint">（注册新账号时填写）</span></label>
-        <input id="demo-nick" name="nickname" autocomplete="off" maxlength="16" placeholder="给自己起个昵称，例如：小明同学">
-      </div>
-      ${quick.length ? `<div class="quick-accounts">
-        <span class="quick-label">体验账号（点一下自动填入）：</span>
-        <div class="quick-list">
-          ${quick.map((q) => `<button type="button" class="quick-chip" data-qq="${escapeHtml(q.qqNumber)}" data-nick="${escapeHtml(q.nickname)}"><b>${escapeHtml(q.nickname)}</b><small>QQ ${escapeHtml(q.qqNumber)}</small></button>`).join('')}
-        </div>
-      </div>` : ''}
-      <div class="demo-note">${icon('info')}<span>演示模式不会连接真实 QQ。部署时在项目根目录创建 <code>.env</code>，填写 <code>QQ_APP_ID</code>、<code>QQ_APP_KEY</code>、<code>QQ_REDIRECT_URI</code> 后重启即可使用真实 QQ 互联授权登录。</span></div>
-      <div class="form-error" id="demo-error" hidden></div>
-      <button class="btn btn-qq btn-lg btn-block" type="submit" id="demo-submit">${qqLogo(24)}<span>授权登录 / 注册</span></button>
-    </form>
-  `, { className: 'modal-sm modal-qq' });
-
-  const form = overlay.querySelector('#demo-login-form');
-  const qqInput = overlay.querySelector('#demo-qq');
-  const nickInput = overlay.querySelector('#demo-nick');
-  const errBox = overlay.querySelector('#demo-error');
-  const submitBtn = overlay.querySelector('#demo-submit');
-
-  overlay.querySelectorAll('.quick-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      qqInput.value = chip.dataset.qq;
-      nickInput.value = chip.dataset.nick;
-      nickInput.focus();
-    });
-  });
-
-  function showErr(msg) {
-    errBox.textContent = msg;
-    errBox.hidden = false;
-  }
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    errBox.hidden = true;
-    const qqNumber = qqInput.value.trim();
-    const nickname = nickInput.value.trim();
-    if (qqNumber && !/^\d{5,11}$/.test(qqNumber)) {
-      showErr('QQ 号需为 5-11 位数字');
-      return;
-    }
-    if (!qqNumber && !nickname) {
-      showErr('请填写昵称，或填写已有 QQ 号直接登录');
-      return;
-    }
-    submitBtn.disabled = true;
-    const original = submitBtn.innerHTML;
-    submitBtn.innerHTML = '<span class="spinner light"></span><span>正在登录…</span>';
-    try {
-      const res = await api('/api/auth/qq/demo', { method: 'POST', body: { qqNumber, nickname } });
-      closeModal();
-      toast(`欢迎，${res.user.nickname}！`, 'success');
-      Promise.resolve(onSuccess(res)).catch((err) => {
-        toast((err && err.message) || '进入失败，请刷新页面重试', 'error');
-      });
-    } catch (err) {
-      showErr(err.message);
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = original;
-    }
-  });
-
-  setTimeout(() => {
-    if (!qqInput.value) qqInput.focus();
+    if (mode === 'login' && !idInput.value) idInput.focus();
   }, 120);
 }

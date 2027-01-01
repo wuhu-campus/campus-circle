@@ -15,7 +15,7 @@ export { W, H, roomGeometry };
 
 export const HUNT = {
   maxHp: 820,
-  atk: 24,
+  atk: 26,
   atkInterval: 0.55,
   atkRange: 40,
   speed: 108,
@@ -23,10 +23,10 @@ export const HUNT = {
   respawn: 5,
   prep: 10,
   nightSeconds: 40,
-  towerDamageScale: 0.40,
+  towerDamageScale: 0.34,
   energyPerSecond: 1.1,
-  energyDoor: 18,
-  energyBed: 140,
+  energyDoor: 24,
+  energyBed: 170,
 };
 
 export const HUNT_UPGRADES = [
@@ -113,8 +113,8 @@ export function newHuntState(opts = {}) {
     shake: 0,
     paused: false,
   };
-  state.huntIncomeScale = 1.55;
-  for (const room of state.rooms) { room.gold = 170; }
+  state.huntIncomeScale = 1.2;
+  for (const room of state.rooms) { room.gold = 110; }
   state.hunter.x = W / 2;
   state.hunter.y = 96;
   state.hunter.tx = state.hunter.x;
