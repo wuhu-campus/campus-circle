@@ -1,4 +1,4 @@
-/* 校园圈 Service Worker：仅缓存静态壳资源，API/上传/WebSocket 始终走网络
+﻿/* 校园圈 Service Worker：仅缓存静态壳资源，API/上传/WebSocket 始终走网络
  *
  * 缓存策略（2027-01 提速改造）：
  *  - 页面导航：网络优先，但最多等 2.5 秒；超时/失败立刻用缓存里的 index.html，

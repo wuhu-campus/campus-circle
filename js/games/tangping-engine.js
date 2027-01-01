@@ -1,5 +1,7 @@
-// 躺平发育规则引擎：状态、波次模拟、建造升级动作与人机助手（本地与联机共用）
-import { scaleWave, difficultyGold, difficultyOf } from './tangping-difficulty.js';
+// 躺平发育规则引擎：状态、唯一的猎梦、建造升级动作与人机助手（本地与联机共用）
+// 一局只有一只猎梦：它破门、啃床，血掉到三成就爬回裂隙回血，回满再更凶地下来；轮次无尽，把它打死才算赢。
+import { difficultyGold, difficultyOf } from './tangping-difficulty.js';
+import { BOSS, bossStats, bossPushGold, bossScaleFor } from './tangping-boss.js';
 
 export const W = 800;
 export const H = 500;
@@ -88,19 +90,8 @@ export function doorRebuildCost(level) {
   return Math.round(doorUpgradeCost(level) * 0.8);
 }
 
-export function waveConfig(night) {
-  return {
-    count: 3 + night * 2,
-    hp: Math.round(45 * 1.36 ** (night - 1)),
-    speed: 26 + night * 2.6,
-    atk: 4.2 + night * 1.35,
-    interval: 1.05,
-    spawnGap: Math.max(0.5, 1.0 - night * 0.045),
-  };
-}
-
 // ---------- 合作（多人床）缩放 ----------
-// 一张床挤进 N 个人：床更厚、产币更快，但涌进来的猛鬼也更多更硬。
+// 一张床挤进 N 个人：床更厚、产币更快，猎梦也跟着变厚（人多了塔也多，BOSS 不能太软）。
 export const SLEEPER_COLORS = ['#f59e0b', '#38bdf8', '#c084fc', '#34d399'];
 
 export function bedMaxHpFor(state, level = state ? state.bedLevel : 1) {
@@ -113,17 +104,19 @@ export function bedIncomeFor(state, level = state ? state.bedLevel : 1) {
   return bedIncome(level) * scale;
 }
 
-export function waveConfigFor(state, night) {
-  const cfg = waveConfig(night);
-  const diff = state && state.difficulty ? state.difficulty : 'normal';
-  if (!state || !state.coop) return scaleWave(cfg, diff);
-  const countScale = state.waveCountScale || 1;
-  const hpScale = state.waveHpScale || 1;
-  return scaleWave({
-    ...cfg,
-    count: Math.round(cfg.count * countScale),
-    hp: Math.round(cfg.hp * hpScale),
-  }, diff);
+// 当前这一轮猎梦该有的身板（画面与 HUD 都读这里）
+export function bossStatsFor(state, round = state ? state.night : 1) {
+  return bossStats({
+    round,
+    difficulty: state ? state.difficulty : 'normal',
+    hpScale: (state && state.bossHpScale) || 1,
+    atkScale: (state && state.bossAtkScale) || 1,
+  });
+}
+
+export function bossOf(state) {
+  if (!state || !state.ghosts) return null;
+  return state.ghosts.find((g) => g && g.boss) || null;
 }
 
 export function dist(ax, ay, bx, by) {
@@ -132,12 +125,15 @@ export function dist(ax, ay, bx, by) {
 
 export function rulesHtml() {
   return `<ul class="rules-list">
-    <li><b>目标：</b>守住 6 个夜晚。猛鬼从地图上方左右两条通道涌入，先攻击房门，门被攻破后攻击床；床的生命归零即失败。</li>
+    <li><b>唯一的猎梦：</b>一整局只有一只猎梦。它从地图上方左右两条通道下来，先啃房门，门破了就啃床；床的生命归零即失败。不会再涌出一群小猛鬼。</li>
+    <li><b>掉血就跑：</b>猎梦的血被打到 30% 就会掉头爬回上方裂隙回血，回满之后更厚、爪子更疼地再下来一轮——轮次没有上限，不会再「撑过 6 夜」就结束。</li>
+    <li><b>怎么赢：</b>只有把它打死才算赢。它撤退的路上还能继续打，火力够猛就能在它爬到裂隙前把最后三成血打光。</li>
+    <li><b>击退奖励：</b>每把它打退一轮，金币池会进一笔「击退奖励」，轮次越靠后给得越多，用来补炮台、升门和升床。</li>
     <li><b>躺平产币：</b>床会持续自动产出金币，升级床可以同时提高产币速度和生命上限。</li>
-    <li><b>建造：</b>建造位都在房间地板内侧，门外通道不能建塔（点了会提示）。点击圆形建造位再选「炮台」或「减速塔」：炮台自动攻击射程内最近的猛鬼，减速塔持续降低范围内猛鬼的移动速度。</li>
+    <li><b>建造：</b>建造位都在房间地板内侧，门外通道不能建塔（点了会提示）。点击圆形建造位再选「炮台」或「减速塔」：炮台自动攻击射程内的猎梦，减速塔持续降低范围内猎梦的移动速度。</li>
     <li><b>升级 / 拆卸：</b>点击已有建筑的建造位可以查看并升级，也可以点「拆卸」把它卖掉，返还 60% 已投入金币（含升级花费），拆完可以换个位置重摆。升级房门提高门的生命，升级床提高产币与床的生命；所有建筑最高 5 级。</li>
-    <li><b>修缮：</b>每守住一夜，房门自动回复 25% 上限；房门被攻破后，可以在下方花金币「重装房门」把防线扛回来。</li>
-    <li><b>波次：</b>每夜开始前有几秒准备时间，打退全部猛鬼后进入下一夜并获得清场奖励。第 6 夜结束后获胜。</li>
+    <li><b>修缮：</b>猎梦被击退、回血的那几秒里，房门会自动回复 12% 上限；房门被攻破后，可以在下方花金币「重装房门」把防线扛回来。</li>
+    <li><b>难度：</b>单机（竞争 / 合作）在开局前自选简单 / 普通 / 噩梦，只影响猎梦的血量、爪子、移速和回血速度；联机由房主在大厅统一选。</li>
     <li><b>操作：</b>点击建造位选择位置；「暂停」可以随时停下思考；顶部按钮可重新开始。联机模式中空位可由 AI 守夜助手帮忙建造与升级。</li>
   </ul>`;
 }
@@ -152,6 +148,7 @@ export function newState(opts = {}) {
   const crew = Math.max(1, sleepers.length);
   const coop = !!opts.coop && crew > 1;
   const diff = difficultyOf(opts.difficulty).id;
+  const bossScale = bossScaleFor({ crew: coop ? crew : 1, rooms: 1 });
   const state = {
     phase: 'prep', // prep | wave | over
     outcome: null, // win | lose
@@ -167,12 +164,10 @@ export function newState(opts = {}) {
     selectedSlot: null,
     ghosts: [],
     beams: [],
-    spawnLeft: 0,
-    spawnTimer: 0,
-    spawnedThisWave: 0,
-    totalThisWave: 0,
     killed: 0,
     totalKills: 0,
+    pushed: 0,          // 把猎梦打退了几轮（回血次数）
+    bossLane: 'L',
     escaped: 0,
     time: 0,
     paused: false,
@@ -183,8 +178,8 @@ export function newState(opts = {}) {
     sleepers,
     coopScale: 1 + 0.55 * (crew - 1),
     incomeScale: 1 + 0.32 * (crew - 1),
-    waveCountScale: 1 + 0.42 * (crew - 1),
-    waveHpScale: 1 + 0.18 * (crew - 1),
+    bossHpScale: bossScale.hpScale,
+    bossAtkScale: bossScale.atkScale,
     aiSeats: [],
   };
   state.bedHp = bedMaxHpFor(state, 1);
@@ -202,18 +197,35 @@ export function addFloat(state, text, x, y, color = '#fde047') {
   if (state.floatTexts.length > 40) state.floatTexts.splice(0, state.floatTexts.length - 40);
 }
 
-function startWave(state) {
-  const cfg = waveConfigFor(state, state.night);
+// 猎梦登场：整局只维护这一只，回血归来时原地重置数值
+function spawnBoss(state, lane) {
+  const stats = bossStatsFor(state, state.night);
   state.phase = 'wave';
   state.prep = 0;
-  state.ghosts = [];
-  state.spawnLeft = cfg.count;
-  state.totalThisWave = cfg.count;
-  state.spawnedThisWave = 0;
-  state.spawnTimer = 0.4;
+  state.beams = [];
   state.killed = 0;
   state.escaped = 0;
-  state.beams = [];
+  state.bossLane = lane || (Math.random() < 0.5 ? 'L' : 'R');
+  state.ghosts = [{
+    boss: true,
+    lane: state.bossLane,
+    x: state.bossLane === 'L' ? LANE_L : LANE_R,
+    y: -26,
+    level: state.night,
+    hp: stats.hp,
+    maxHp: stats.hp,
+    atk: stats.atk,
+    speed: stats.speed,
+    interval: stats.interval,
+    healRate: stats.healRate,
+    atkTimer: 0.7,
+    slowFactor: 1,
+    state: 'lane',
+    wobble: 1.2,
+    flash: 0,
+    healTimer: 0,
+  }];
+  addFloat(state, `第 ${state.night} 轮 · 猎梦下来了`, W / 2, 104, '#c4b5fd');
 }
 
 function endGame(state, outcome, hooks) {
@@ -225,160 +237,189 @@ function endGame(state, outcome, hooks) {
   }
 }
 
-function spawnGhost(state) {
-  const cfg = waveConfigFor(state, state.night);
-  const laneLeft = Math.random() < 0.5;
-  const laneX = laneLeft ? LANE_L : LANE_R;
-  state.ghosts.push({
-    x: laneX + (Math.random() - 0.5) * 26,
-    y: -26,
-    lane: laneLeft ? 'L' : 'R',
-    hp: cfg.hp,
-    maxHp: cfg.hp,
-    speed: cfg.speed,
-    atk: cfg.atk,
-    interval: cfg.interval,
-    atkTimer: 0.4 + Math.random() * 0.3,
-    slowFactor: 1,
-    state: 'lane',
-    wobble: Math.random() * Math.PI * 2,
-    reward: Math.round(6 + state.night * 2),
-    flash: 0,
-  });
-  state.spawnLeft -= 1;
-  state.spawnedThisWave += 1;
-}
-
-function applyDamage(state, ghost, dmg) {
-  ghost.hp -= dmg;
-  ghost.flash = 0.12;
-  if (ghost.hp <= 0) {
-    const idx = state.ghosts.indexOf(ghost);
-    if (idx >= 0) state.ghosts.splice(idx, 1);
-    state.killed += 1;
-    state.totalKills += 1;
-    state.gold += ghost.reward;
-    addFloat(state, `+${ghost.reward}`, ghost.x, ghost.y - 16, '#fde047');
-  }
-}
-
-function updateGhosts(state, dt, hooks) {
-  for (let i = state.ghosts.length - 1; i >= 0; i--) {
-    const g = state.ghosts[i];
-    if (!g) continue;
-    if (g.flash > 0) g.flash -= dt;
-    let factor = 1;
-    for (const slot of state.slots) {
-      if (slot.tower && slot.tower.type === 'slow') {
-        if (dist(g.x, g.y, slot.x, slot.y) <= slowRange(slot.tower.level)) {
-          factor = Math.min(factor, slowFactor(slot.tower.level));
-        }
-      }
-    }
-    if (g.state === 'attackDoor' && state.doorHp <= 0) g.state = 'toBed';
-    if (g.state === 'attackBed' && state.bedHp <= 0) {
-      endGame(state, 'lose', hooks);
-      return;
-    }
-    if (g.state === 'lane') {
-      g.y += g.speed * factor * dt;
-      if (g.y >= JOIN_Y) {
-        g.y = JOIN_Y;
-        g.state = 'toDoorX';
-      }
-    } else if (g.state === 'toDoorX') {
-      const dir = Math.sign(DOOR_X - g.x);
-      if (dir === 0) {
-        g.state = state.doorHp > 0 ? 'toDoor' : 'toBed';
-      } else {
-        g.x += dir * g.speed * factor * dt;
-        if ((dir > 0 && g.x >= DOOR_X) || (dir < 0 && g.x <= DOOR_X)) {
-          g.x = DOOR_X;
-          g.state = state.doorHp > 0 ? 'toDoor' : 'toBed';
-        }
-      }
-    } else if (g.state === 'toDoor') {
-      const stopY = DOOR_Y - 20;
-      if (state.doorHp <= 0) {
-        g.state = 'toBed';
-      } else if (g.y < stopY) {
-        g.y += g.speed * factor * dt;
-        if (g.y >= stopY) g.y = stopY;
-      } else {
-        g.y = stopY;
-        g.state = 'attackDoor';
-      }
-    } else if (g.state === 'attackDoor') {
-      if (state.doorHp <= 0) {
-        g.state = 'toBed';
-      } else {
-        g.atkTimer -= dt;
-        if (g.atkTimer <= 0) {
-          g.atkTimer = g.interval;
-          state.doorHp = Math.max(0, state.doorHp - g.atk);
-          state.shake = 0.18;
-          addFloat(state, `-${Math.round(g.atk)}`, DOOR_X + (Math.random() - 0.5) * 40, DOOR_Y - 8, '#fca5a5');
-          if (state.doorHp <= 0) {
-            addFloat(state, '房门被攻破！', DOOR_X, DOOR_Y - 30, '#f87171');
-          }
-        }
-      }
-    } else if (g.state === 'toBed') {
-      const dirY = Math.sign(BED_Y - 30 - g.y);
-      const dirX = Math.sign(BED_X - g.x);
-      const move = g.speed * factor * dt;
-      if (Math.abs(BED_X - g.x) > 2) g.x += dirX * Math.min(move, Math.abs(BED_X - g.x));
-      if (Math.abs(BED_Y - 30 - g.y) > 2) g.y += dirY * Math.min(move, Math.abs(BED_Y - 30 - g.y));
-      if (dist(g.x, g.y, BED_X, BED_Y - 30) <= 6) {
-        g.state = 'attackBed';
-      }
-    } else if (g.state === 'attackBed') {
-      if (state.bedHp <= 0) {
-        endGame(state, 'lose', hooks);
-        return;
-      }
-      g.atkTimer -= dt;
-      if (g.atkTimer <= 0) {
-        g.atkTimer = g.interval;
-        state.bedHp = Math.max(0, state.bedHp - g.atk);
-        state.shake = 0.25;
-        addFloat(state, `-${Math.round(g.atk)}`, BED_X + (Math.random() - 0.5) * 50, BED_Y - 20, '#fca5a5');
-        if (state.bedHp <= 0) {
-          endGame(state, 'lose', hooks);
-          return;
-        }
-      }
+// 被打到三成血：掉头爬回裂隙回血，顺手把这一轮的击退奖励发了
+function startRetreat(state, boss) {
+  if (boss.state === 'retreat' || boss.state === 'heal') return;
+  const gold = bossPushGold(state.night);
+  state.gold += gold;
+  state.pushed += 1;
+  boss.state = 'retreat';
+  boss.atkTimer = 0;
+  addFloat(state, `猎梦缩回去回血 · +${gold} 金币`, boss.x, boss.y - 26, '#fbbf24');
+  // 被击退的间隙顺手把门修一修，别让一局里门永远补不回来
+  if (state.doorHp > 0) {
+    const doorMax = doorMaxHp(state.doorLevel);
+    if (state.doorHp < doorMax) {
+      state.doorHp = Math.min(doorMax, state.doorHp + doorMax * 0.12);
+      addFloat(state, '房门修缮 +12%', DOOR_X, DOOR_Y - 26, '#7dd3fc');
     }
   }
 }
 
-function updateTowers(state, dt) {
+function healBoss(state, boss, dt) {
+  boss.healTimer = Math.max(0, boss.healTimer - dt);
+  boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * boss.healRate * dt);
+  if (boss.healTimer > 0 || boss.hp < boss.maxHp - 0.5) return;
+  // 血回满：轮次 +1，数值整体抬一档，换个通道再下来
+  state.night += 1;
+  const stats = bossStatsFor(state, state.night);
+  boss.level = state.night;
+  boss.maxHp = stats.hp;
+  boss.hp = stats.hp;
+  boss.atk = stats.atk;
+  boss.speed = stats.speed;
+  boss.interval = stats.interval;
+  boss.healRate = stats.healRate;
+  boss.lane = boss.lane === 'L' ? 'R' : 'L';
+  boss.x = boss.lane === 'L' ? LANE_L : LANE_R;
+  boss.y = -26;
+  boss.state = 'lane';
+  boss.atkTimer = 0.6;
+  boss.flash = 0;
+  addFloat(state, `第 ${state.night} 轮 · 猎梦又下来了`, W / 2, 104, '#c4b5fd');
+}
+
+function bossSlowFactor(state, boss) {
+  let factor = 1;
+  for (const slot of state.slots) {
+    const tw = slot.tower;
+    if (!tw || tw.type !== 'slow') continue;
+    if (dist(boss.x, boss.y, slot.x, slot.y) <= slowRange(tw.level)) {
+      factor = Math.min(factor, slowFactor(tw.level));
+    }
+  }
+  return factor;
+}
+
+function bossHitsDoor(state, boss, dt) {
+  boss.atkTimer -= dt;
+  if (boss.atkTimer > 0) return;
+  boss.atkTimer = boss.interval;
+  state.doorHp = Math.max(0, state.doorHp - boss.atk);
+  state.shake = 0.18;
+  addFloat(state, `-${Math.round(boss.atk)}`, DOOR_X + (Math.random() - 0.5) * 40, DOOR_Y - 8, '#fca5a5');
+  if (state.doorHp <= 0) addFloat(state, '房门被攻破！', DOOR_X, DOOR_Y - 30, '#f87171');
+}
+
+function bossHitsBed(state, boss, dt, hooks) {
+  boss.atkTimer -= dt;
+  if (boss.atkTimer > 0) return;
+  boss.atkTimer = boss.interval;
+  state.bedHp = Math.max(0, state.bedHp - boss.atk);
+  state.shake = 0.25;
+  addFloat(state, `-${Math.round(boss.atk)}`, BED_X + (Math.random() - 0.5) * 50, BED_Y - 20, '#fca5a5');
+  if (state.bedHp <= 0) endGame(state, 'lose', hooks);
+}
+
+function applyDamage(state, boss, dmg, hooks) {
+  if (!boss || boss.hp <= 0) return;
+  boss.hp -= dmg;
+  boss.flash = 0.12;
+  if (boss.hp > 0) return;
+  // 猎梦被打死：这一局到此为止，赢了
+  boss.hp = 0;
+  state.ghosts = state.ghosts.filter((g) => g !== boss);
+  state.killed = 1;
+  state.totalKills = 1;
+  state.shake = 0.6;
+  addFloat(state, '猎梦被打死了！', boss.x, boss.y - 34, '#fde047');
+  endGame(state, 'win', hooks);
+}
+
+function updateBoss(state, dt, hooks) {
+  const boss = bossOf(state);
+  if (!boss) return;
+  if (boss.flash > 0) boss.flash -= dt;
+
+  if (boss.state === 'heal') {
+    healBoss(state, boss, dt);
+    return;
+  }
+
+  const factor = bossSlowFactor(state, boss);
+  boss.slowFactor = factor;
+
+  if (boss.state === 'retreat') {
+    const laneX = boss.lane === 'L' ? LANE_L : LANE_R;
+    const sp = BOSS.retreatSpeed * (0.55 + 0.45 * factor);
+    boss.y -= sp * dt;
+    const dx = laneX - boss.x;
+    if (Math.abs(dx) > 1) boss.x += Math.sign(dx) * Math.min(Math.abs(dx), sp * dt);
+    if (boss.y <= -28) {
+      boss.y = -28;
+      boss.state = 'heal';
+      boss.healTimer = BOSS.restTime;
+    }
+    return;
+  }
+
+  // 血掉到三成就掉头跑，回去把血补满再来
+  if (boss.hp > 0 && boss.hp <= boss.maxHp * BOSS.retreatAt) {
+    startRetreat(state, boss);
+    return;
+  }
+
+  if (boss.state === 'attackDoor' && state.doorHp <= 0) boss.state = 'toBed';
+  if (boss.state === 'attackBed' && state.bedHp <= 0) {
+    endGame(state, 'lose', hooks);
+    return;
+  }
+
+  const move = boss.speed * factor * dt;
+  if (boss.state === 'lane') {
+    boss.y += move;
+    if (boss.y >= JOIN_Y) {
+      boss.y = JOIN_Y;
+      boss.state = 'toDoorX';
+    }
+  } else if (boss.state === 'toDoorX') {
+    const dir = Math.sign(DOOR_X - boss.x);
+    if (dir === 0) {
+      boss.state = state.doorHp > 0 ? 'toDoor' : 'toBed';
+    } else {
+      boss.x += dir * move;
+      if ((dir > 0 && boss.x >= DOOR_X) || (dir < 0 && boss.x <= DOOR_X)) {
+        boss.x = DOOR_X;
+        boss.state = state.doorHp > 0 ? 'toDoor' : 'toBed';
+      }
+    }
+  } else if (boss.state === 'toDoor') {
+    const stopY = DOOR_Y - 20;
+    if (state.doorHp <= 0) {
+      boss.state = 'toBed';
+    } else if (boss.y < stopY) {
+      boss.y += move;
+      if (boss.y >= stopY) boss.y = stopY;
+    } else {
+      boss.y = stopY;
+      boss.state = 'attackDoor';
+    }
+  } else if (boss.state === 'attackDoor') {
+    bossHitsDoor(state, boss, dt);
+  } else if (boss.state === 'toBed') {
+    const ty = BED_Y - 30;
+    if (Math.abs(BED_X - boss.x) > 2) boss.x += Math.sign(BED_X - boss.x) * Math.min(move, Math.abs(BED_X - boss.x));
+    if (Math.abs(ty - boss.y) > 2) boss.y += Math.sign(ty - boss.y) * Math.min(move, Math.abs(ty - boss.y));
+    if (dist(boss.x, boss.y, BED_X, ty) <= 6) boss.state = 'attackBed';
+  } else if (boss.state === 'attackBed') {
+    bossHitsBed(state, boss, dt, hooks);
+  }
+}
+
+function updateTowers(state, dt, hooks) {
+  const boss = bossOf(state);
   for (const slot of state.slots) {
     const tw = slot.tower;
     if (!tw || tw.type !== 'gun') continue;
     tw.cd -= dt;
     if (tw.cd > 0) continue;
-    const range = gunRange(tw.level);
-    let target = null;
-    let bestDist = Infinity;
-    for (const g of state.ghosts) {
-      if (g.y < -10) continue;
-      const d = dist(slot.x, slot.y, g.x, g.y);
-      if (d <= range) {
-        const threat = (g.state === 'attackBed' ? 0 : g.state === 'attackDoor' ? 100 : 200) + d * 0.1;
-        if (threat < bestDist) {
-          bestDist = threat;
-          target = g;
-        }
-      }
-    }
-    if (target) {
-      tw.cd = gunRate(tw.level);
-      tw.angle = Math.atan2(target.y - slot.y, target.x - slot.x);
-      tw.recoil = 1;
-      state.beams.push({ x1: slot.x, y1: slot.y, x2: target.x, y2: target.y, life: 0.12, max: 0.12 });
-      applyDamage(state, target, gunDamage(tw.level));
-    }
+    if (!boss || boss.y < -10 || boss.hp <= 0) continue;
+    if (dist(slot.x, slot.y, boss.x, boss.y) > gunRange(tw.level)) continue;
+    tw.cd = gunRate(tw.level);
+    tw.angle = Math.atan2(boss.y - slot.y, boss.x - slot.x);
+    tw.recoil = 1;
+    state.beams.push({ x1: slot.x, y1: slot.y, x2: boss.x, y2: boss.y, life: 0.12, max: 0.12 });
+    applyDamage(state, boss, gunDamage(tw.level), hooks);
   }
   for (const slot of state.slots) {
     const tw = slot.tower;
@@ -386,45 +427,16 @@ function updateTowers(state, dt) {
   }
 }
 
-function updateWave(state, dt, hooks) {
+function updateFight(state, dt, hooks) {
   if (state.phase === 'prep') {
     state.prep -= dt;
-    if (state.prep <= 0) startWave(state);
+    if (state.prep <= 0) spawnBoss(state, null);
     return;
   }
   if (state.phase !== 'wave') return;
-  if (state.spawnLeft > 0) {
-    state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0) {
-      spawnGhost(state);
-      state.spawnTimer = waveConfigFor(state, state.night).spawnGap;
-    }
-  }
-  updateGhosts(state, dt, hooks);
+  updateBoss(state, dt, hooks);
   if (state.phase !== 'wave') return;
-  updateTowers(state, dt);
-  if (state.spawnLeft <= 0 && state.ghosts.filter((g) => g.hp > 0).length === 0) {
-    const bonus = 25 + state.night * 10;
-    state.gold += bonus;
-    addFloat(state, `第 ${state.night} 夜守住！+${bonus} 金币`, W / 2, 150, '#86efac');
-    if (state.night >= TOTAL_NIGHTS) {
-      endGame(state, 'win', hooks);
-    } else {
-      state.night += 1;
-      state.phase = 'prep';
-      state.prep = 7;
-      state.spawnLeft = 0;
-      state.beams = [];
-      // 连夜修缮：每守住一夜，房门回复 25% 上限，夜里掉的血不至于一直吃老本
-      if (state.doorLevel > 0) {
-        const doorMax = doorMaxHp(state.doorLevel);
-        if (state.doorHp > 0 && state.doorHp < doorMax) {
-          state.doorHp = Math.min(doorMax, state.doorHp + doorMax * 0.25);
-          addFloat(state, '房门修缮 +25%', DOOR_X, DOOR_Y - 26, '#7dd3fc');
-        }
-      }
-    }
-  }
+  updateTowers(state, dt, hooks);
 }
 
 export function updateTangping(state, dt, hooks = {}) {
@@ -438,7 +450,7 @@ export function updateTangping(state, dt, hooks = {}) {
       if (seat.aiCd > 0) seat.aiCd = Math.max(0, seat.aiCd - dt);
     }
   }
-  updateWave(state, dt, hooks);
+  updateFight(state, dt, hooks);
   for (let i = state.beams.length - 1; i >= 0; i--) {
     state.beams[i].life -= dt;
     if (state.beams[i].life <= 0) state.beams.splice(i, 1);

@@ -381,9 +381,3 @@ export function watchLobby(sub = {}) {
     online() { return shared ? shared.online : 1; },
   };
 }
-
-/** 在线人数文案：给桌游中心/大厅共用，0 人时也不显示「0」。 */
-export function onlineCountText(count) {
-  const n = Math.max(1, Number(count) || 1);
-  return `${n} 人在线`;
-}

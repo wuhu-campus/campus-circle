@@ -1,6 +1,8 @@
-// 躺平发育规则引擎：1~4 间宿舍房各自守夜（本地同屏 / 人机室友 / 联机房间共用同一套模拟）
-// 每间房有自己的金币、产币、房门、床与建造位；猛鬼按房间分配，谁的床被拆谁就出局。
-import { scaleWave, difficultyGold, difficultyOf } from './tangping-difficulty.js';
+// 躺平发育规则引擎：1~4 间宿舍房一起守一只猎梦（本地同屏 / 人机室友 / 联机房间共用同一套模拟）
+// 全局只有一只猎梦：它一间房一间房地砸门、啃床；血掉到三成就爬回顶部裂隙回血，回满更凶地再下来。
+// 轮次无尽——把它打死才算赢，所有床都被拆才算输。
+import { difficultyGold, difficultyOf } from './tangping-difficulty.js';
+import { BOSS, bossStats, bossPushGold, bossScaleFor } from './tangping-boss.js';
 
 export const W = 800;
 export const H = 500;
@@ -89,22 +91,19 @@ export function doorRebuildCost(level) {
   return Math.round(doorUpgradeCost(level) * 0.8);
 }
 
-/**
- * 每一夜的波次参数。
- * 单房沿用原来的数量；多房时每间房略少一点，但每间房都按接近单房的强度打，谁都得自己守。
- */
-export function waveConfig(night, roomCount = 1, difficulty = 'normal') {
-  const count = roomCount > 1
-    ? Math.max(4, Math.round((3 + night * 2) * (1.2 + 0.1 * (roomCount - 2))))
-    : 3 + night * 2;
-  return scaleWave({
-    count,
-    hp: Math.round(45 * 1.32 ** (night - 1) * (1 + 0.55 * Math.max(0, roomCount - 1) * Math.max(0, night - 1) / 5)),
-    speed: 27 + night * 2.2,
-    atk: 4.35 + night * 1.18,
-    interval: 1.05,
-    spawnGap: Math.max(0.5, 1.0 - night * 0.045),
-  }, difficulty);
+// 当前这一轮猎梦该有的身板（画面与 HUD 都读这里）
+export function bossStatsFor(state, round = state ? state.night : 1) {
+  return bossStats({
+    round,
+    difficulty: state ? state.difficulty : 'normal',
+    hpScale: (state && state.bossHpScale) || 1,
+    atkScale: (state && state.bossAtkScale) || 1,
+  });
+}
+
+export function bossOf(state) {
+  if (!state || !state.ghosts) return null;
+  return state.ghosts.find((g) => g && g.boss) || null;
 }
 
 export function dist(ax, ay, bx, by) {
@@ -204,6 +203,7 @@ export function newState(opts = {}) {
   const count = players.length;
   const multi = count > 1;
   const diff = difficultyOf(opts.difficulty).id;
+  const bossScale = bossScaleFor({ crew: 1, rooms: count });
   const startGold = (multi ? 162 : 106) + difficultyGold(diff);
   const rooms = players.map((p, i) => {
     const geom = roomGeometry(i, count);
@@ -220,10 +220,6 @@ export function newState(opts = {}) {
       bedHp: bedMaxHp(1),
       geom,
       slots: geom.slots.map((s) => ({ id: s.id, x: s.x, y: s.y, r: s.r, tower: null })),
-      spawnLeft: 0,
-      spawnTimer: 0,
-      spawnedThisWave: 0,
-      totalThisWave: 0,
       killed: 0,
       totalKills: 0,
       aiCd: 0.3 + i * 0.25,
@@ -243,6 +239,10 @@ export function newState(opts = {}) {
     selected: null, // { roomId, slotId }
     activeRoom: 0,
     totalKills: 0,
+    pushed: 0,          // 把猎梦打退了几轮（回血次数）
+    bossLane: 'L',
+    bossHpScale: bossScale.hpScale,
+    bossAtkScale: bossScale.atkScale,
     time: 0,
     paused: false,
     shake: 0,
@@ -255,19 +255,40 @@ export function addFloat(state, text, x, y, color = '#fde047') {
   if (state.floatTexts.length > 48) state.floatTexts.splice(0, state.floatTexts.length - 48);
 }
 
-function startWave(state) {
-  const cfg = waveConfig(state.night, state.rooms.length, state.difficulty);
+// 猎梦登场：整局只维护这一只；它停在某一间房的通道口，回血归来时原地重置数值
+function spawnBoss(state, room, lane) {
+  const stats = bossStatsFor(state, state.night);
+  const geom = room.geom;
   state.phase = 'wave';
   state.prep = 0;
-  state.ghosts = [];
   state.beams = [];
-  for (const room of state.rooms) {
-    room.spawnLeft = room.alive ? cfg.count : 0;
-    room.totalThisWave = room.spawnLeft;
-    room.spawnedThisWave = 0;
-    room.spawnTimer = 0.35 + room.id * 0.28;
-    room.killed = 0;
-  }
+  const left = Math.random() < 0.5;
+  state.bossLane = lane || (geom.funnel ? (left ? 'L' : 'R') : 'C');
+  state.ghosts = [{
+    boss: true,
+    roomId: room.id,
+    lane: state.bossLane,
+    x: geom.funnel ? (state.bossLane === 'L' ? LANE_L : LANE_R) : geom.laneX,
+    y: -26,
+    level: state.night,
+    hp: stats.hp,
+    maxHp: stats.hp,
+    atk: stats.atk,
+    speed: stats.speed,
+    interval: stats.interval,
+    healRate: stats.healRate,
+    atkTimer: 0.7,
+    slowFactor: 1,
+    state: 'lane',
+    wobble: 1.2,
+    flash: 0,
+    healTimer: 0,
+  }];
+  addFloat(state, `第 ${state.night} 轮 · 猎梦下来了`, W / 2, 104, '#c4b5fd');
+}
+
+function nextAliveRoom(state) {
+  return state.rooms.find((r) => r.alive) || null;
 }
 
 function endGame(state, outcome, hooks) {

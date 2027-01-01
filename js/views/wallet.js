@@ -249,7 +249,9 @@ export async function renderWallet(ctxArg, query = {}) {
           timer = setTimeout(async () => {
             try {
               const res = await api('/api/users/search?q=' + encodeURIComponent(q), { silent: true });
-              renderCands((res.users || []).slice(0, 6));
+              // 接口返回的是关系行 { user, relation, online }，这里统一拍平成用户对象
+              const flat = (res.users || []).map((row) => (row && row.user ? row.user : row)).filter((u) => u && u.id);
+              renderCands(flat.slice(0, 6));
             } catch (_) { /* 忽略搜索失败 */ }
           }, 320);
         });

@@ -577,7 +577,8 @@ export async function renderDetail(ctxArg, id) {
       <a class="icon-btn" href="#/home" aria-label="返回首页">${icon('back')}</a>
       <span class="detail-top-title">${isFile ? '文件库详情' : '帖子详情'}</span>
       ${canDeletePost ? `<span class="detail-top-actions">
-        ${moderator ? `<button class="btn btn-ghost btn-sm${post.pinned ? ' pinned-on' : ''}" id="detail-pin" data-pinned="${post.pinned ? '1' : '0'}">${icon('pin')}<span>${post.pinned ? '取消置顶' : '置顶'}</span></button>` : ''}
+        ${moderator ? `<button class="btn btn-ghost btn-sm${post.pinned ? ' pinned-on' : ''}" id="detail-pin" data-pinned="${post.pinned ? '1' : '0'}">${icon('pin')}<span>${post.pinned ? '取消置顶' : '置顶'}</span></button>`
+          : (post.mine ? `<button class="btn btn-ghost btn-sm${post.pinned ? ' pinned-on' : ''}" id="detail-pin" data-pinned="${post.pinned ? '1' : '0'}" data-paid="1">${icon('pin')}<span>${post.pinned ? '取消置顶' : '置顶'}</span></button>` : '')}
         <button class="btn btn-ghost btn-sm danger-text" id="detail-delete">${icon('trash')}<span>删除</span></button>
       </span>` : '<span></span>'}
     </div>
@@ -843,24 +844,67 @@ export async function renderDetail(ctxArg, id) {
 
       const pinBtn = page.querySelector('#detail-pin');
       if (pinBtn) {
-        pinBtn.addEventListener('click', async () => {
-          if (pinBtn.dataset.busy === '1') return;
+        const paid = pinBtn.dataset.paid === '1';
+        const syncPin = (next) => {
+          pinBtn.dataset.pinned = next ? '1' : '0';
+          pinBtn.classList.toggle('pinned-on', next);
+          const label = pinBtn.querySelector('span');
+          if (label) label.textContent = next ? '取消置顶' : '置顶';
+          post.pinned = next;
+        };
+        const submitPin = async (body, okMsg) => {
           pinBtn.dataset.busy = '1';
-          const next = pinBtn.dataset.pinned !== '1';
           try {
-            const res = await api(`/api/posts/${post.id}/pin`, { method: 'POST', body: { pinned: next } });
-            pinBtn.dataset.pinned = next ? '1' : '0';
-            pinBtn.classList.toggle('pinned-on', next);
-            const label = pinBtn.querySelector('span');
-            if (label) label.textContent = next ? '取消置顶' : '置顶';
-            post.pinned = next;
-            toast(next ? '已置顶，同学们打开首页就能看到' : '已取消置顶', 'success');
+            const res = await api(`/api/posts/${post.id}/pin`, { method: 'POST', body });
+            syncPin(!!body.pinned);
+            toast(okMsg, 'success');
             if (res && res.post) ctx.refreshCategories();
+            if (paid) ctx.refreshMe();
+            return true;
           } catch (err) {
             toast(err.message, 'error');
+            return false;
           } finally {
             pinBtn.dataset.busy = '';
           }
+        };
+        pinBtn.addEventListener('click', async () => {
+          if (pinBtn.dataset.busy === '1' || pinBtn.dataset.choosing === '1') return;
+          const next = pinBtn.dataset.pinned !== '1';
+          // 取消置顶 / 免费置顶（圈主、管理员）
+          if (!next) { await submitPin({ pinned: false }, '已取消置顶'); return; }
+          if (!paid) { await submitPin({ pinned: true }, '已置顶，同学们打开首页就能看到'); return; }
+
+          // 作者付费置顶：先选天数
+          let catalog = null;
+          try { catalog = await api('/api/points', { silent: true }); } catch (_) { catalog = null; }
+          const plans = (catalog && catalog.pinPlans) || [];
+          if (!plans.length) { toast('置顶价目暂时不可用，请稍后重试', 'error'); return; }
+          const wallet = (catalog && catalog.wallet) || {};
+          const balanceTip = wallet.unlimited ? '圈主无限积分，可直接置顶' : `当前余额 ${Number(wallet.balance) || 0} 积分`;
+          pinBtn.dataset.choosing = '1';
+          const overlay = openModal(`<div class="pin-choose">
+            <h3>${icon('pin')} 置顶这条内容</h3>
+            <p class="pin-choose-tip">按天数购买，到点自动下架 · ${escapeHtml(balanceTip)}</p>
+            <div class="pin-plans">${plans.map((p) => `<button type="button" class="pin-plan" data-plan="${escapeHtml(p.id)}">
+              <b>${escapeHtml(String(p.days))} 天</b><span>${Number(p.points || p.price) || 0} 积分</span>
+            </button>`).join('')}</div>
+            <div class="pin-choose-actions">
+              <a class="btn btn-ghost" href="#/wallet?tab=recharge" data-close>去充值</a>
+              <button type="button" class="btn btn-ghost" data-close>取消</button>
+            </div>
+          </div>`);
+          if (!overlay) { pinBtn.dataset.choosing = ''; return; }
+          overlay.querySelectorAll('[data-plan]').forEach((b) => {
+            b.addEventListener('click', async () => {
+              closeModal();
+              pinBtn.dataset.choosing = '';
+              await submitPin({ pinned: true, planId: b.dataset.plan }, '置顶成功，已按购买时长上线');
+            });
+          });
+          overlay.addEventListener('click', (e) => {
+            if (e.target === overlay || e.target.closest('[data-close]')) pinBtn.dataset.choosing = '';
+          });
         });
       }
 

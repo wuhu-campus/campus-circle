@@ -796,6 +796,13 @@ async function boot() {
     return null;
   });
 
+  // 首屏预热：默认落地页是首页，进站就先把这个聚合请求发出去，
+  // 和 /api/me 并行跑；renderHome 稍后用同一个 URL 请求时会命中 inflight 去重，
+  // 不再多等一个来回（跨境链路上一个来回就是 0.5 秒以上）。
+  if (entryTarget.startsWith('#/home')) {
+    api('/api/feed?tab=latest&limit=20', { silent: true, cacheMs: 60000, persist: true, retries: 2 }).catch(() => {});
+  }
+
   // 本地还存着 token 却拿不到 /api/me（多半是网络抖动，而不是登录失效）：
   // 后台再补几轮，成功就自动进站，避免用户被莫名其妙踢回登录页。
   const retryMeForSession = (attempt) => {

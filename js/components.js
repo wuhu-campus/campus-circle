@@ -64,6 +64,9 @@ export function postCardHtml(post, { query = '', allowDelete = false, canModerat
     : '';
   const attHtml = !isFile && post.attachment ? `<div class="post-att">${attachmentPill(post.attachment, false)}</div>` : '';
   const excerptHtml = post.excerpt ? `<p class="post-excerpt">${highlight(post.excerpt, q)}</p>` : '';
+  const paidChip = Number(post.pointsPrice) > 0
+    ? `<span class="paid-chip ${post.locked ? 'locked' : 'unlocked'}">${post.locked ? '🔒' : '✦'} 付费 ${Number(post.pointsPrice)} 积分${post.locked ? ' · 解锁后可查看' : ' · 已解锁'}</span>`
+    : '';
   const quickDl = isFile ? (files.length === 1 ? files[0] : null) : post.attachment;
   const dlBtn = quickDl
     ? `<button class="act-btn dl-btn" data-download-post="${escapeHtml(post.id)}" data-dl-url="${escapeHtml(quickDl.url)}" data-dl-name="${escapeHtml(quickDl.name)}" aria-label="下载附件" title="下载附件">${icon('download')}<span>下载</span></button>`
@@ -87,6 +90,7 @@ export function postCardHtml(post, { query = '', allowDelete = false, canModerat
     <a class="post-main" href="#/post/${escapeHtml(post.id)}">
       ${coverHtml}
       <h3 class="post-title">${highlight(post.title, q)}</h3>
+      ${paidChip}
       ${excerptHtml}
       ${imagesHtml}
       ${libraryHtml}

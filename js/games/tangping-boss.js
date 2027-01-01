@@ -4,14 +4,14 @@
 import { difficultyOf } from './tangping-difficulty.js';
 
 export const BOSS = {
-  hpBase: 620,        // 第 1 轮的血量（普通难度）
+  hpBase: 1000,        // 第 1 轮的血量（普通难度）
   atkBase: 10,        // 每一下拆门/啃床的伤害
-  hpGrow: 1.26,       // 每回一轮，血量 ×1.26
-  atkGrow: 1.08,      // 每回一轮，爪子 ×1.08
+  hpGrow: 1.12,       // 每回一轮，血量 ×1.12（塔的成长要能追得上，才不会永远打不死）
+  atkGrow: 1.16,      // 每回一轮，爪子 ×1.16（撑到后期不补门，门一定先碎）
   speed: 66,          // 下通道的移动速度
-  retreatSpeed: 178,  // 撤退回血时的爬走速度（追打它的时间窗口）
+  retreatSpeed: 96,   // 撤退回血时的爬走速度（慢爬，够火力把这截血打光）
   interval: 0.85,     // 出手间隔
-  retreatAt: 0.3,     // 血量掉到 30% 就掉头回血
+  retreatAt: 0.18,    // 血量掉到 18% 就掉头回血（最后一截是留给你抢人头的）
   healRate: 0.75,     // 在裂隙每秒回多少上限血
   restTime: 1.4,      // 回到裂隙后先喘口气，再开始涨血
   pushGold: 48,       // 把它打退一轮的奖励
