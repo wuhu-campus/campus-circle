@@ -3301,12 +3301,7 @@ html[data-mode="dark"] .fx-stars .fx-p { color: #fde68a; text-shadow: 0 0 10px r
 .xq-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .xq-board-card { padding: 16px; }
 .xq-mode-hint { font-size: 12px; font-weight: 700; color: var(--text-3); }
-.xq-diff-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 2px 10px; }
-.xq-diff-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: var(--text-2); }
-.xq-diff-label .ic { width: 14px; height: 14px; color: var(--primary); vertical-align: 0; }
-.xq-diffs { padding: 3px; border-radius: 11px; }
-.xq-diff { height: 26px; padding: 0 12px; font-size: 12px; }
-.xq-diff-note { font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+/* 中国象棋难度行统一改用 .ai-diff-*（见 games/ai-difficulty.js），这里不再保留单独一套 */
 .xq-status-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 12px; flex-wrap: wrap; }
 .xq-status-main { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .xq-turn-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--text-3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-3) 18%, transparent); }

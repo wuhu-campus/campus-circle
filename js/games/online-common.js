@@ -8,7 +8,7 @@ import {
   setRoomStatus, createRoomLink,
 } from './room.js';
 import { startRoomAdvertiser } from './lobby.js';
-import { mountRoomSocial } from './room-social.js?v=2';
+import { mountRoomSocial } from './room-social.js?v=6';
 
 export function onlinePageHtml(title, subtitle, tag = '联机') {
   return `<div class="games-page online-page">
@@ -28,9 +28,10 @@ export function seatChipHtml(occ, opts = {}) {
     </div>`;
   }
   const isBot = occ.type === 'bot';
+  const isTest = occ.type === 'test';
   const user = { nickname: occ.name, color: Number.isInteger(occ.color) ? occ.color : 0, avatar: occ.avatar || '' };
-  const badgeHtml = badge || (isBot ? 'AI 人机' : '');
-  const cls = ['room-seat', isBot ? 'is-bot' : 'is-human', active ? 'is-active' : '', isMe ? 'is-me' : '', compact ? 'compact' : ''].filter(Boolean).join(' ');
+  const badgeHtml = badge || (isBot ? 'AI 人机' : (isTest ? '测试席' : ''));
+  const cls = ['room-seat', isBot ? 'is-bot' : (isTest ? 'is-test' : 'is-human'), active ? 'is-active' : '', isMe ? 'is-me' : '', compact ? 'compact' : ''].filter(Boolean).join(' ');
   return `<div class="${cls}">
     ${avatarHtml(user, compact ? 'sm' : 'md', isBot ? 'bot' : '')}
     <div class="room-seat-info">
@@ -61,7 +62,7 @@ export function seatSummaryText(seats, capacity) {
 export function setupOnlineRoom(cfg) {
   const {
     root, gameId, initialCode = '', capacity = 2,
-    entry,
+    entry, advertise,
     onConnection, onMessage, onPeers, onStatus, onHostLeft, onPeerLeave, onClosed,
   } = cfg;
   const roomRoot = root.querySelector('#room-root');
@@ -219,13 +220,23 @@ export function setupOnlineRoom(cfg) {
         gameId,
         code,
         host: conn.profile,
-        getSnapshot: () => ({
-          humans: conn.peers.length || 1,
-          capacity: conn.capacity,
-          mode: conn.mode,
-          createdAt: conn.createdAt,
-          players: conn.peers.map((p) => ({ uid: p.uid, name: p.name })).slice(0, 12),
-        }),
+        getSnapshot: () => {
+          const base = {
+            humans: conn.peers.length || 1,
+            capacity: conn.capacity,
+            mode: conn.mode,
+            createdAt: conn.createdAt,
+            players: conn.peers.map((p) => ({ uid: p.uid, name: p.name })).slice(0, 12),
+          };
+          // 各游戏可覆盖大厅展示口径（如聚会游戏把测试席位也算进人数）
+          if (typeof advertise === 'function') {
+            try {
+              const over = advertise(conn);
+              if (over && typeof over === 'object') return { ...base, ...over };
+            } catch (err) { console.error('[online] advertise', err); }
+          }
+          return base;
+        },
       });
     }
     if (typeof onConnection === 'function') {

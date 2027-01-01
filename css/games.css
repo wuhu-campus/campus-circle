@@ -989,6 +989,67 @@ html[data-mode="dark"] .tp-hud-gold b { color: #fbbf24; }
 .game-shell-stage { min-width: 0; }
 .games-top .shell-mode-btn { flex: none; margin-left: auto; white-space: nowrap; gap: 5px; }
 .games-top .shell-mode-btn .ic { width: 14px; height: 14px; vertical-align: 0; }
+
+/* ---------- 全屏按钮与全屏布局 ---------- */
+.games-top .shell-fs-btn { flex: none; margin-left: auto; white-space: nowrap; gap: 5px; }
+.games-top .shell-fs-btn .ic { width: 14px; height: 14px; vertical-align: 0; }
+/* 两个按钮挨在一起时只让第一个吃掉剩余空间，避免标题被挤没 */
+.games-top .shell-fs-btn + .shell-mode-btn { margin-left: 4px; }
+.games-top .shell-fs-btn.is-on {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(99, 102, 241, 0.42);
+  color: var(--brand, #4f46e5);
+}
+
+/* 真全屏：游戏外壳内容区铺满整屏 */
+#game-shell-stage:fullscreen {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: 12px 16px 24px;
+  background: var(--bg, #f4f6fc);
+}
+#game-shell-stage:fullscreen .games-page,
+#game-shell-stage:fullscreen .game-shell { max-width: none; margin: 0; }
+
+/* CSS 全屏（iOS Safari 等不支持 Fullscreen API 时的降级） */
+#game-shell-stage.is-fs-pseudo {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1300;
+  overflow: auto;
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg, #f4f6fc);
+  overscroll-behavior: contain;
+}
+#game-shell-stage.is-fs-pseudo .games-page,
+#game-shell-stage.is-fs-pseudo .game-shell { max-width: none; margin: 0; }
+body.is-game-fs { overflow: hidden; }
+/* 关键一步：页头/页面容器进场动画会留下 transform，
+   而带 transform 的祖先会成为 position:fixed 的包含块，让「全屏」只铺满整页里的一小块。
+   进全屏时把这些 transform / animation 关掉，fixed 才会相对视口铺满。 */
+body.is-game-fs .games-page,
+body.is-game-fs .game-shell,
+body.is-game-fs main,
+body.is-game-fs .main {
+  transform: none !important;
+  animation: none !important;
+  will-change: auto !important;
+}
+/* 全屏后按屏高放大棋盘/牌桌，别让中间留一大片空白 */
+body.is-game-fs .gm-board-wrap { max-width: min(72vh, 100%); }
+body.is-game-fs .xq-board-wrap { max-width: min(64vh, 100%); }
+body.is-game-fs .gm-layout,
+body.is-game-fs .xq-layout { align-items: start; }
+body.is-game-fs .xq-log { max-height: min(46vh, 460px); }
+body.is-game-fs .gm-side > *,
+body.is-game-fs .xq-side > * { max-height: none; }
 .game-shell-loading {
   display: flex;
   align-items: center;
@@ -1253,10 +1314,14 @@ html[data-mode="dark"] .tp-hud-gold b { color: #fbbf24; }
   color: var(--text-2);
 }
 .room-seat.is-bot .room-seat-badge { background: rgba(14, 165, 233, 0.14); color: #0369a1; }
+.room-seat.is-test { border-style: dashed; background: color-mix(in srgb, var(--primary) 4%, var(--surface-2)); }
+.room-seat.is-test .room-seat-badge { background: rgba(168, 85, 247, 0.14); color: #7e22ce; }
+.room-seat.is-test .room-seat-info b { color: var(--text-2); }
 .room-seat.is-human .room-seat-badge { background: rgba(34, 197, 94, 0.14); color: #15803d; }
 .room-seat.is-me { border-color: color-mix(in srgb, var(--primary) 42%, var(--border-soft)); background: color-mix(in srgb, var(--primary) 7%, var(--surface-2)); }
 .room-seat.is-active { border-color: #fbbf24; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.2); }
 .room-seat.is-empty { opacity: 0.82; border-style: dashed; background: transparent; }
+.party-test-controls { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); flex-wrap: wrap; }
 
 /* ---------- 联机大厅 ---------- */
 .online-lobby { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -1429,6 +1494,8 @@ html[data-mode="dark"] .room-leave-btn { color: #f87171 !important; }
   .online-seat-grid.three { grid-template-columns: minmax(0, 1fr); }
   .games-top { flex-wrap: wrap; }
   .games-top .shell-mode-btn { margin-left: 0; }
+  .games-top .shell-fs-btn { margin-left: 0; }
+  .games-top .shell-fs-btn + .shell-mode-btn { margin-left: 0; }
 }
 
 /* ==========================================================================
@@ -2143,6 +2210,123 @@ html[data-mode="dark"] .ht-slot.is-built { color: #a5b4fc; }
 .rs-live { font-style: normal; font-size: 9.5px; padding: 1px 6px; border-radius: 7px; background: var(--surface-3); color: var(--text-3); margin-left: 2px; }
 .rs-live.is-cloud { background: rgba(16, 185, 129, .12); color: #0f9d6a; }
 
+/* ---------- 浮动房间聊天：对局进行中随时发言 ---------- */
+.rs-fab-wrap {
+  position: fixed;
+  right: 16px;
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.rs-fab-wrap { align-items: flex-end; }
+.rs-fab {
+  position: relative;
+  width: 52px; height: 52px;
+  border: none; border-radius: 50%;
+  display: grid; place-items: center;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, #4f7bff, #6d5cff);
+  box-shadow: 0 10px 24px rgba(79, 102, 255, .38);
+  transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.rs-fab svg { width: 22px; height: 22px; }
+.rs-fab { touch-action: none; }
+.rs-fab:hover { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(79, 102, 255, .44); }
+.rs-fab.is-open { background: var(--card); color: var(--primary); border: 1px solid var(--primary-border); box-shadow: 0 10px 22px rgba(15, 23, 42, .16); }
+.rs-fab.is-ping { animation: rs-fab-ping .5s ease; }
+@keyframes rs-fab-ping {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.rs-fab .rs-unread { top: -4px; right: -4px; box-shadow: 0 0 0 2px var(--card); }
+.rs-fab-wrap.is-open { z-index: 62; }
+.rs-pop {
+  position: fixed;
+  z-index: 62;
+  width: min(324px, calc(100vw - 24px));
+  max-height: min(62vh, 460px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 13px 11px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
+}
+.rs-pop[hidden] { display: none; }
+.rs-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rs-pop-head b { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--text); }
+.rs-pop-head b svg { width: 15px; height: 15px; }
+.rs-pop-head em { font-style: normal; font-size: 10px; letter-spacing: .05em; padding: 2px 6px; border-radius: 7px; background: var(--surface-3); color: var(--text-3); }
+.rs-pop-close {
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: 8px; border: 1px solid var(--border);
+  background: var(--card); color: var(--text-2); cursor: pointer;
+}
+.rs-pop-close:hover { border-color: var(--primary-border); color: var(--primary); }
+.rs-pop-close svg { width: 14px; height: 14px; }
+.rs-pop-msgs {
+  flex: 1;
+  min-height: 118px;
+  margin-top: 9px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-right: 3px;
+}
+.rs-quick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+.rs-quick-btn {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+.rs-quick-btn:hover { border-color: var(--primary-border); color: var(--primary); background: var(--primary-soft); }
+.rs-quick-btn.is-sent { background: var(--primary); border-color: var(--primary); color: #fff; }
+.rs-pop-form { margin-top: 8px; }
+.rs-pop-form input { height: 36px; }
+.rs-pop-form .btn { height: 36px; padding: 0 11px; }
+.rs-fab-tip {
+  position: absolute;
+  right: 62px;
+  bottom: 9px;
+  max-width: min(240px, 62vw);
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, .86);
+  color: #fff;
+  font-size: 11.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateX(6px);
+  transition: opacity .2s ease, transform .2s ease;
+  pointer-events: none;
+}
+.rs-fab-tip.is-show { opacity: 1; transform: translateX(0); }
+@media (max-width: 720px) {
+  .rs-fab-wrap { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .rs-fab { width: 48px; height: 48px; }
+  .rs-fab svg { width: 20px; height: 20px; }
+  .rs-pop { max-height: 58vh; }
+  .rs-pop-msgs { min-height: 104px; }
+}
+
 /* ---------- 躺平发育 · 宿舍道具箱（联机对局下方） ---------- */
 .tp-items-host {
   margin-top: 12px; padding: 12px 14px; border-radius: 16px;
@@ -2190,12 +2374,7 @@ html[data-mode="dark"] .ht-slot.is-built { color: #a5b4fc; }
 .ic-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .ic-board-card { padding: 16px; }
 .ic-mode-hint { font-size: 12px; font-weight: 700; color: var(--text-3); }
-.ic-diff-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 2px 10px; }
-.ic-diff-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: var(--text-2); }
-.ic-diff-label .ic { width: 14px; height: 14px; color: var(--primary); vertical-align: 0; }
-.ic-diffs { padding: 3px; border-radius: 11px; }
-.ic-diff { height: 26px; padding: 0 12px; font-size: 12px; }
-.ic-diff-note { font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+/* 国际象棋难度行统一改用 .ai-diff-*（见 ai-difficulty.js），这里不再保留单独一套 */
 .ic-status-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 10px; flex-wrap: wrap; }
 .ic-status-main { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .ic-turn-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--text-3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text-3) 18%, transparent); }

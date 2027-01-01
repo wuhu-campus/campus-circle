@@ -24,6 +24,9 @@ import {
 } from './tangping-hunt-engine.js';
 import { huntLayoutHtml, mountHuntStage } from './tangping-hunt-stage.js';
 
+// 线下是同屏合玩：一台设备最多挤两个真人，剩下的位置一律用 AI 室友补
+const HUMAN_MAX = 2;
+
 const MODE_TEXT = {
   versus: {
     title: '竞争 · 各守一床',
@@ -103,11 +106,12 @@ function coopRulesHtml(crew, beds) {
   </ul>`;
 }
 
-export function render(opts = {}) {
-  const entryMode = opts.mode === 'bots' ? 'bots' : 'local';
+export function render() {
+  // 线下/人机合一是同一个设置页：真人数量与 AI 室友数量都在这一页自由搭配，
+  // 所以默认不预设「只玩真人」或「只玩 AI」，而是 1 位真人 + 1 位 AI 室友，一键就能开。
   let playMode = 'versus';
-  let humans = entryMode === 'bots' ? 1 : 2;
-  let aiCount = entryMode === 'bots' ? 2 : 0;
+  let humans = 1;
+  let aiCount = 1;
   let hHd = 0;   // 猎梦模式：同屏真人守床数
   let hAi = 2;   // 猎梦模式：AI 宿舍数
   let beds = 3;  // 合作模式：这一间房里摆几张床（2~4）
@@ -126,7 +130,7 @@ export function render(opts = {}) {
   }
 
   function normalize() {
-    humans = clamp(humans, 1, MAX_ROOMS);
+    humans = clamp(humans, 1, HUMAN_MAX);
     aiCount = clamp(aiCount, 0, MAX_ROOMS - 1);
     if (humans + aiCount > MAX_ROOMS) aiCount = MAX_ROOMS - humans;
     // 合作 · 一房多床：床位可选，人不满就先空着（不用再强制补 AI）
@@ -138,7 +142,7 @@ export function render(opts = {}) {
       if (humans > beds) humans = beds;
       if (humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
     }
-    hHd = clamp(hHd, 0, MAX_ROOMS - 1);
+    hHd = clamp(hHd, 0, HUMAN_MAX);
     hAi = clamp(hAi, 0, MAX_ROOMS);
     if (hHd + hAi < 1) hAi = 1;
     if (hHd + hAi > MAX_ROOMS) hAi = MAX_ROOMS - hHd;
@@ -149,7 +153,7 @@ export function render(opts = {}) {
     if (next === 'hunt') {
       if (hHd + hAi < 1) hAi = 2;
     } else if (playMode === 'hunt') {
-      humans = clamp(humans, 1, MAX_ROOMS);
+      humans = clamp(humans, 1, HUMAN_MAX);
       if (playMode === 'hunt' && humans + aiCount < 1) aiCount = 1;
     }
     playMode = next;
@@ -160,7 +164,7 @@ export function render(opts = {}) {
     const txt = MODE_TEXT[playMode];
     const hunt = playMode === 'hunt';
     const humanBtns = [];
-    for (let n = hunt ? 0 : 1; n <= (hunt ? MAX_ROOMS - 1 : MAX_ROOMS); n++) {
+    for (let n = hunt ? 0 : 1; n <= HUMAN_MAX; n++) {
       const cur = hunt ? hHd : humans;
       const active = n === cur ? ' active' : '';
       const dis = hunt

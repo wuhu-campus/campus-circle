@@ -922,7 +922,7 @@ export function drawEmojiBed(ctx, cx, cy, w, opts = {}) {
   const sleeperSize = opts.sleeperSize || size * 0.2;
   const sleepers = opts.sleepers || [{ x: cx - w * 0.27, y: cy + size * 0.03 }];
   for (const s of sleepers) emojiGlyph(ctx, '😴', s.x, s.y, sleeperSize, alpha);
-  if (opts.zz !== false && sleepers.length) {
+  if (opts.zz === true && sleepers.length) {
     const head = sleepers[0];
     for (let i = 0; i < 2; i++) {
       const k = (t * 0.55 + i * 0.5) % 1;

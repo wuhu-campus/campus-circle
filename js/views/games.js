@@ -50,7 +50,7 @@ const GAME_SPECS = {
   },
   tangping: {
     title: '躺平发育',
-    subtitle: '多人分房塔防 · 线下同屏 / 人机 / 联机',
+    subtitle: '多人分房塔防 · 本机同屏 / 联机',
     local: () => import('../games/tangping.js'),
     online: () => import('../games/tangping-online.js'),
     createOnline: (mod, code) => mod.createTangpingOnline({ initialCode: code }),
@@ -129,11 +129,11 @@ const GAME_CARDS = [
     emoji: '🛏️',
     tone: '#6366f1',
     playable: true,
-    desc: '塔防生存小游戏：每人一间宿舍房，躺床产金币、建炮台守门，撑过 6 夜猛鬼。线下是 2~4 人同屏各守一间房（可选人数），人机是你带 1~3 位 AI 室友，联机开房一起守。',
+    desc: '塔防生存小游戏：每人一间宿舍房，躺床产金币、建炮台守门，撑过 6 夜猛鬼。本机同屏开局前选玩法（竞争分房 / 合作多人床 / 猎梦反向塔防），真人与 AI 室友人数在同一页自由搭配（合计 1~4 人，单人就是 1 真人 + AI 室友）；也能开房联机一起守。',
     meta: [
       { icon: 'shield', text: '塔防生存' },
-      { icon: 'users', text: '线下 2~4 人同屏' },
-      { icon: 'bot', text: '人机室友' },
+      { icon: 'users', text: '本机 1~4 人同屏' },
+      { icon: 'bot', text: 'AI 室友可混搭' },
     ],
     cta: '选择模式',
   },
@@ -356,9 +356,9 @@ async function localShell(gameId, initialRoom) {
     spec.online(),
   ]);
   const localInfo = {
-    title: '线下 / 本机模式',
+    title: gameId === 'tangping' ? '本机 / 同屏模式' : '线下 / 本机模式',
     desc: gameId === 'tangping'
-      ? '本机同屏：开局前先选玩法与人数——竞争各守一间房、合作几个人挤一张多人床共享金币、猎梦则是你当猎梦者去拆 AI 宿舍的床；真人和 AI 可以任意搭配。'
+      ? '本机同屏：开局前先选玩法与人数——竞争各守一间房、合作几个人挤一张多人床共享金币、猎梦则是你当猎梦者去拆 AI 宿舍的床；真人数量和 AI 室友数量都在同一个设置页里自由搭配，单人玩就是 1 位真人 + N 位 AI 室友。'
       : '不需要网络，直接在本机开局；可本机同屏或切换人机对战。',
     bullets: gameId === 'tangping'
       ? ['竞争 / 合作多人床 / 猎梦反向塔防 三种玩法', '真人与 AI 人数自选（合计 1~4）', '无需等待好友']
@@ -374,13 +374,6 @@ async function localShell(gameId, initialRoom) {
     tag: '线下',
     allowBots: true,
     localInfo,
-    bots: gameId === 'tangping' ? () => localMod.render({ mode: 'bots' }) : null,
-    botsInfo: {
-      title: '人机室友模式',
-      desc: '默认 1 位真人 + 2 位 AI 室友，开局就是「竞争」各守一间房；进场后还能换玩法，改成合作多人床或加真人。',
-      bullets: ['1 真人 + 2 位 AI 室友', 'AI 自动建造升级', '开局后仍可改玩法与人数'],
-      icon: 'bot',
-    },
     onlineInfo: {
       title: '联机房间模式',
       desc: '创建云端房间并分享 6 位房间码，好友加入后一起玩；空位 AI 补齐。',

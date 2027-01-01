@@ -1,4 +1,5 @@
 // 聚会身份桌游联机：仅真人房间，房主洗牌并将身份私发给对应玩家，不提供人机
+// 自测用：URL 带 ?test=1 时，房主可以在大厅「一键补满测试席位」，把房间填满做满人流程回归。
 
 import { icon, escapeHtml, toast } from '../ui.js';
 import { rulesDetails, shuffle } from './common.js';
@@ -46,6 +47,9 @@ export function createPartyOnline(gameId, opts = {}) {
   let requestedSeq = 0;
   let lastDealSeqRendered = 0;
 
+  // 测试席位（?test=1）：房主本地把剩余座位补成「测试玩家N」，用于满人流程自测
+  const testMode = /[?&]test=1\b/.test(String(window.location.search || ''));
+
   function myUid() {
     return room ? room.conn.profile.uid : '';
   }
@@ -83,7 +87,7 @@ export function createPartyOnline(gameId, opts = {}) {
       mode: deal.mode || roomMode,
       useGenerals: deal.useGenerals,
       players: deal.players.map((p) => ({
-        index: p.index, seat: p.seat, name: p.name, uid: p.uid, color: p.color || 0,
+        index: p.index, seat: p.seat, name: p.name, uid: p.uid, color: p.color || 0, test: !p.uid,
       })),
       camp: campSummary(entries),
       meta: cfg.previewMeta(n, deal.useGenerals, deal.mode || roomMode),
@@ -93,6 +97,8 @@ export function createPartyOnline(gameId, opts = {}) {
   function buildLobby() {
     const seats = seatRoom.snapshot();
     const humanCount = seats.filter((s) => s.type === 'human').length;
+    const testCount = seats.filter((s) => s.type === 'test').length;
+    const total = humanCount + testCount;
     const cap = seatRoom.seatCount || cfg.max;
     const lim = modeLimits();
     return {
@@ -104,7 +110,9 @@ export function createPartyOnline(gameId, opts = {}) {
       mode: roomMode,
       modeLabel: cfg.modes ? (modeCfg().label || '') : '',
       humanCount,
-      canDeal: humanCount >= lim.min && humanCount <= cap,
+      testCount,
+      totalCount: total,
+      canDeal: total >= lim.min && total <= cap,
       supportsGenerals: !!cfg.supportsGenerals,
       useGenerals: cfg.supportsGenerals ? useGenerals : false,
       dealt: phase === 'dealt' ? publicDeal() : null,
@@ -136,6 +144,7 @@ export function createPartyOnline(gameId, opts = {}) {
     if (room && room.conn.isHost) {
       lobby = buildLobby();
       broadcastLobby();
+      try { if (room.conn.adv) room.conn.adv.update(); } catch (err) { console.error('[party-online] adv', err); }
     }
     render();
   }
@@ -159,25 +168,28 @@ export function createPartyOnline(gameId, opts = {}) {
     const conn = room.conn;
     const isHost = conn.isHost;
     const count = lobby.humanCount;
+    const testCount = lobby.testCount || 0;
+    const total = lobby.totalCount != null ? lobby.totalCount : count;
     const lim = modeLimits();
-    const enough = count >= lim.min;
+    const enough = total >= lim.min;
     const seats = lobby.seats.map((occ) => {
       const isHostSeat = occ.type === 'human' && occ.uid === lobby.hostUid;
       const isMe = occ.type === 'human' && occ.uid === conn.profile.uid;
-      const badge = isHostSeat ? '房主' : (occ.type === 'human' ? '玩家' : '');
+      const badge = isHostSeat ? '房主'
+        : (occ.type === 'human' ? '玩家' : (occ.type === 'test' ? '测试席' : ''));
       if (occ.type === 'empty') {
         return `<div class="online-seat-card is-empty">${seatChipHtml(occ)}</div>`;
       }
       return `<div class="online-seat-card">${seatChipHtml(occ, {
         isMe,
         badge,
-        sub: `${occ.seat + 1} 号位 · ${isHostSeat ? '主持发牌' : '等待发牌'}`,
+        sub: `${occ.seat + 1} 号位 · ${isHostSeat ? '主持发牌' : (occ.type === 'test' ? '不参与私发' : '等待发牌')}`,
         compact: true,
       })}</div>`;
     }).join('');
 
     const previewHtml = enough
-      ? `<div class="party-preview party-online-preview">${buildPreview(cfg, count, lobby.useGenerals, lobby.mode || roomMode)}</div>`
+      ? `<div class="party-preview party-online-preview">${buildPreview(cfg, total, lobby.useGenerals, lobby.mode || roomMode)}</div>`
       : `<div class="online-warn">${icon('info')} 当前已有 ${count} 名真人玩家，至少需要 ${lim.min} 人才能洗牌发牌；最多 ${lobby.max} 人。聚会${isMelee() ? '乱斗' : '身份'}局不提供人机。</div>`;
 
     let hostControls = '';
@@ -188,9 +200,16 @@ export function createPartyOnline(gameId, opts = {}) {
             <span><b>随机分配武将</b><small>从标准包 25 名武将中为每位玩家随机发一名不重复武将（含势力 / 体力上限 / 技能）</small></span>
           </label>`
         : '';
-      hostControls = `${generalToggle}
+      const testTools = testMode
+        ? `<div class="online-lobby-controls party-test-controls">
+            <span class="online-lobby-wait">${icon('sparkles')} 测试席：${testCount} 个（仅房主本地占位、不接收身份私发）</span>
+            <button class="btn btn-ghost btn-sm" id="party-online-testfill" type="button">${icon('users')}<span>一键补满测试席位</span></button>
+            <button class="btn btn-ghost btn-sm" id="party-online-testclear" type="button"${testCount ? '' : ' disabled'}>${icon('trash')}<span>清空测试席位</span></button>
+          </div>`
+        : '';
+      hostControls = `${generalToggle}${testTools}
         <div class="online-lobby-controls">
-          <span class="online-lobby-wait">${icon('info')} 已加入 ${count} / ${lobby.max} 人${enough ? '，可以发牌' : `，还需 ${lim.min - count} 人`}</span>
+          <span class="online-lobby-wait">${icon('info')} 已加入 ${count} / ${lobby.max} 人${testCount ? `（含测试席 ${testCount}）` : ''}${enough ? '，可以发牌' : `，还需 ${lim.min - count} 人`}</span>
           <button class="btn btn-primary" id="party-online-deal" type="button"${lobby.canDeal ? '' : ' disabled'}>${icon('dice')}<span>洗牌并发牌</span></button>
         </div>`;
     } else {
@@ -240,7 +259,7 @@ export function createPartyOnline(gameId, opts = {}) {
     return deal.players.map((p) => `<div class="party-host-item tone-${p.role.tone || 'good'}">
         <span class="party-host-seat">${p.seat}</span>
         <div class="party-host-main">
-          <div class="party-host-name">${escapeHtml(p.name)}</div>
+          <div class="party-host-name">${escapeHtml(p.name)}${p.uid ? '' : ' <em>测试席</em>'}</div>
           <div class="party-host-role">${p.role.emoji || ''} ${escapeHtml(p.role.name)}</div>
           ${p.general ? `<div class="party-host-general">${miniOrnamentHtml(findGeneral(p.general))}${icon('crown')} ${escapeHtml(generalBrief(p.general, p.role))}</div>` : ''}
         </div>
@@ -303,10 +322,10 @@ export function createPartyOnline(gameId, opts = {}) {
 
     const playersHtml = pub.players.map((p) => `<div class="online-seat-card">
         ${seatChipHtml(
-          { type: 'human', uid: p.uid, name: p.name, color: p.color },
+          { type: p.test ? 'test' : 'human', uid: p.uid, name: p.name, color: p.color },
           {
-            isMe: p.uid === uid,
-            badge: p.uid === pub.hostUid ? '房主' : '玩家',
+            isMe: !!p.uid && p.uid === uid,
+            badge: p.test ? '测试席' : (p.uid === pub.hostUid ? '房主' : '玩家'),
             sub: `${p.seat} 号位`,
             compact: true,
           },
@@ -356,7 +375,7 @@ export function createPartyOnline(gameId, opts = {}) {
               : '身份牌已由房主单独发送到你的设备，只有你自己能看到自己的身份；其他玩家的身份对你保密。')}</p>
         </div>
         <div class="party-online-result-chips">
-          <span class="party-result-chip">${icon('users')} ${pub.playerCount} 名真人玩家</span>
+          <span class="party-result-chip">${icon('users')} ${pub.playerCount} 名玩家${pub.players.some((p) => p.test) ? `（含 ${pub.players.filter((p) => p.test).length} 个测试席）` : '真人'}</span>
           <span class="party-result-chip">${icon('dice')} ${escapeHtml(cfg.title)}</span>
           <span class="party-result-chip">${icon(meleeNow ? 'trophy' : 'lock')} ${meleeNow ? '乱斗 · 无身份各自为战' : '身份私发'} · 不提供人机</span>
         </div>
@@ -391,8 +410,10 @@ export function createPartyOnline(gameId, opts = {}) {
 
   function doDeal() {
     if (!room || !room.conn.isHost || !seatRoom) return;
-    const humans = seatRoom.snapshot()
-      .filter((s) => s.type === 'human')
+    const snap = seatRoom.snapshot();
+    // 发牌参与者：真人 + 测试席位（测试席位只为满人流程占位，不收私发）
+    const humans = snap
+      .filter((s) => s.type === 'human' || s.type === 'test')
       .sort((a, b) => a.seat - b.seat);
     const n = humans.length;
     const lim = modeLimits();
@@ -413,14 +434,16 @@ export function createPartyOnline(gameId, opts = {}) {
     const players = humans.map((h, i) => ({
       index: i,
       seat: i + 1,
-      uid: h.uid,
+      uid: h.type === 'test' ? '' : h.uid,
       name: h.name || `玩家${i + 1}`,
       color: h.color || 0,
       role: roles[i],
       general: generals ? generals[i].id : '',
     }));
     const nextSecrets = new Map();
-    for (const p of players) {
+    humans.forEach((h, i) => {
+      if (h.type === 'test') return;
+      const p = players[i];
       const extraHtml = cfg.extra(p, players, roomMode) || '';
       nextSecrets.set(p.uid, {
         seq,
@@ -433,7 +456,7 @@ export function createPartyOnline(gameId, opts = {}) {
         general: p.general,
         extraHtml,
       });
-    }
+    });
     deal = { seq, players, mode: roomMode, useGenerals: cfg.supportsGenerals && useGenerals, secrets: nextSecrets };
     secrets = nextSecrets;
     phase = 'dealt';
@@ -544,6 +567,22 @@ export function createPartyOnline(gameId, opts = {}) {
       if (conn.isHost) backToLobby();
       return;
     }
+    if (e.target.closest('#party-online-testfill')) {
+      if (conn.isHost && seatRoom && testMode) {
+        const added = seatRoom.fillTestSeats();
+        publish();
+        toast(added ? `已补 ${added} 个测试席位，房间满员` : '房间已经满员了', added ? 'success' : 'info', 1800);
+      }
+      return;
+    }
+    if (e.target.closest('#party-online-testclear')) {
+      if (conn.isHost && seatRoom && testMode) {
+        const removed = seatRoom.clearTestSeats();
+        publish();
+        toast(removed ? `已清空 ${removed} 个测试席位` : '没有测试席位', 'info', 1600);
+      }
+      return;
+    }
     if (e.target.closest('#party-online-reveal')) {
       revealed = true;
       render();
@@ -600,6 +639,7 @@ export function createPartyOnline(gameId, opts = {}) {
         joinOrder: Array.from({ length: roomSize }, (_, i) => i),
         allowBots: false,
         botFill: false,
+        allowTestSeats: testMode,
         allowEmptySeats: true,
         minHumans: lim.min,
       });
@@ -653,6 +693,18 @@ export function createPartyOnline(gameId, opts = {}) {
         },
         onConnection,
         onMessage,
+        advertise() {
+          // 大厅展示：测试席位也算已占座，满人房在大厅显示为「满员」
+          if (!seatRoom) return null;
+          const snap = seatRoom.snapshot();
+          const humans = snap.filter((s) => s.type === 'human');
+          const tests = snap.filter((s) => s.type === 'test');
+          if (!tests.length) return null;
+          return {
+            humans: humans.length + tests.length,
+            players: snap.filter((s) => s.type !== 'empty').map((s) => ({ uid: s.uid, name: s.name })).slice(0, 12),
+          };
+        },
         onPeers(peers) {
           if (room && room.conn.isHost) syncHostGuests(peers);
         },

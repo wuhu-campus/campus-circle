@@ -672,13 +672,16 @@ export function createSeatRoom(opts) {
   const seatCount = opts.seatCount;
   const joinOrder = opts.joinOrder || Array.from({ length: seatCount }, (_, i) => i);
   const allowBots = opts.allowBots !== false;
+  const allowTestSeats = !!opts.allowTestSeats;
   const allowEmptySeats = !!opts.allowEmptySeats;
   const minHumans = opts.minHumans || 1;
   const botNameFn = opts.botName || ((seat) => `AI·${seat + 1}`);
+  const testNameFn = opts.testName || ((seat) => `测试玩家${seat + 1}`);
   let botFill = allowBots && opts.botFill !== false;
   const seats = Array.from({ length: seatCount }, () => null);
 
   const botOcc = (seat) => ({ type: 'bot', uid: '', name: botNameFn(seat), color: seat % 8, avatar: '' });
+  const testOcc = (seat) => ({ type: 'test', uid: `test:${seat}`, name: testNameFn(seat), color: seat % 8, avatar: '' });
 
   function fillBots() {
     if (!allowBots || !botFill) return;
@@ -726,6 +729,34 @@ export function createSeatRoom(opts) {
   function countHumans() {
     return seats.reduce((n, occ) => n + (occ && occ.type === 'human' ? 1 : 0), 0);
   }
+  function countTest() {
+    return seats.reduce((n, occ) => n + (occ && occ.type === 'test' ? 1 : 0), 0);
+  }
+  // 测试席位：只在本地房主一侧占位，用来把房间补满做满人流程自测，没有任何网络连接、也不收牌
+  function addTestSeat() {
+    if (!allowTestSeats) return -1;
+    for (const s of joinOrder) {
+      if (s === hostSeat()) continue;
+      if (!seats[s]) { seats[s] = testOcc(s); return s; }
+    }
+    return -1;
+  }
+  function fillTestSeats() {
+    if (!allowTestSeats) return 0;
+    let added = 0;
+    while (addTestSeat() >= 0) added++;
+    return added;
+  }
+  function clearTestSeats() {
+    let removed = 0;
+    for (let s = 0; s < seatCount; s++) {
+      if (seats[s] && seats[s].type === 'test') { seats[s] = null; removed++; }
+    }
+    return removed;
+  }
+  function isFull() {
+    return seats.every((occ) => !!occ);
+  }
   function canStart() {
     if (countHumans() < minHumans) return false;
     if (allowBots && botFill) { fillBots(); return true; }
@@ -748,6 +779,7 @@ export function createSeatRoom(opts) {
     seatCount,
     joinOrder,
     allowBots,
+    allowTestSeats,
     allowEmptySeats,
     minHumans,
     get botFill() { return botFill; },
@@ -757,6 +789,11 @@ export function createSeatRoom(opts) {
     removeGuest,
     findHumanSeat,
     countHumans,
+    countTest,
+    addTestSeat,
+    fillTestSeats,
+    clearTestSeats,
+    isFull,
     canStart,
     snapshot,
     setBotFill,

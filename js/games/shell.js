@@ -2,6 +2,7 @@
 
 import { icon, escapeHtml, toast } from '../ui.js';
 import { gamesTop } from './common.js';
+import { gameFullscreenButtonHtml, bindGameFullscreen } from './fullscreen.js';
 import { hasCloudRooms, normalizeRoomCode, isValidRoomCode } from './room.js';
 
 /**
@@ -64,6 +65,7 @@ export function createGameShell(opts) {
   let childMode = '';
   let disposed = false;
   let switchHandler = null;
+  let fsBinding = null;
 
   function chooserHtml() {
     const META = {
@@ -140,6 +142,10 @@ export function createGameShell(opts) {
   }
 
   function teardownChild() {
+    if (fsBinding) {
+      try { fsBinding.destroy(); } catch (err) { console.error('[shell] fullscreen', err); }
+      fsBinding = null;
+    }
     if (child && typeof child.destroy === 'function') {
       try { child.destroy(); } catch (err) { console.error('[shell] destroy', err); }
     }
@@ -150,7 +156,19 @@ export function createGameShell(opts) {
   function injectSwitchButton() {
     if (!stageEl) return;
     const top = stageEl.querySelector('.games-top');
-    if (!top || top.querySelector('#game-mode-switch')) return;
+    if (!top) return;
+
+    // 全屏按钮：放在「切换模式」左边，进去就能一键铺满整屏
+    if (!top.querySelector('#game-fullscreen')) {
+      top.insertAdjacentHTML('beforeend', gameFullscreenButtonHtml());
+    }
+    if (fsBinding) {
+      try { fsBinding.destroy(); } catch (_) { /* ignore */ }
+      fsBinding = null;
+    }
+    fsBinding = bindGameFullscreen(rootEl || stageEl, { target: stageEl });
+
+    if (top.querySelector('#game-mode-switch')) return;
     const btn = document.createElement('button');
     btn.id = 'game-mode-switch';
     btn.type = 'button';
@@ -218,6 +236,5 @@ export function createGameShell(opts) {
       rootEl = null;
       stageEl = null;
       switchHandler = null;
-    },
-  };
+    },  };
 }

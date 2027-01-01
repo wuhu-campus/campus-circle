@@ -26,8 +26,25 @@ const VIEW_LOADERS = {
   download: () => import('./views/download.js'),
 };
 const viewModules = new Map();
+// 动态 import 偶发失败（切网、跨境链路抖动、GPS 之类的浏览器扩展拦截）时自动重试一次，
+// 弱网下「一次抖动 = 整页错误」很难看，重试一次基本都能过。
+function importWithRetry(load, tries = 2) {
+  const attempt = (left) => load().catch((err) => {
+    if (left > 1) return new Promise((r) => setTimeout(r, 260)).then(() => attempt(left - 1));
+    throw err;
+  });
+  return attempt(tries);
+}
 function loadView(name) {
-  if (!viewModules.has(name)) viewModules.set(name, VIEW_LOADERS[name]());
+  if (!viewModules.has(name)) {
+    // 失败要把缓存里的 rejected promise 删掉，否则一次网络抖动就永久卡在这条路由上；
+    // 删掉后下一次进入会自动重新下载，配合 renderRoute 里的重试，页面总能显示出来。
+    const p = importWithRetry(VIEW_LOADERS[name]).catch((err) => {
+      viewModules.delete(name);
+      throw err;
+    });
+    viewModules.set(name, p);
+  }
   return viewModules.get(name);
 }
 // 发布面板在左下角「发布内容」按钮里，点的时候再下载详情页模块
@@ -41,7 +58,12 @@ function openComposerLazy(opts = {}) {
 let gamesModulePromise = null;
 let gamesCssPromise = null;
 function loadGamesModule() {
-  if (!gamesModulePromise) gamesModulePromise = import('./views/games.js');
+  if (!gamesModulePromise) {
+    gamesModulePromise = importWithRetry(() => import('./views/games.js')).catch((err) => {
+      gamesModulePromise = null; // 同上：失败不缓存，下次进入重新下载
+      throw err;
+    });
+  }
   return gamesModulePromise;
 }
 // 桌游专属样式（约 47KB）不再阻塞首屏，进桌游页时才插入 <link>
@@ -56,6 +78,87 @@ function ensureGamesCss() {
     document.head.appendChild(link);
   });
   return gamesCssPromise;
+}
+
+// ---------------------------------------------------------------------------
+// 预取（2027-01-01 第三轮提速）
+// 桌游页要同时下 games.css + 桌游模块（首次约 120KB gzip，跨境链路上 0.8–1.5 秒），
+// 冷点进去必然「先转圈再有画面」。改成：鼠标悬停/键盘聚焦/按下导航项的那一刻就开下，
+// 真点进去时资源通常已经躺在缓存里；空闲时（且网络不省流）再补一次兜底预取。
+// 只提前下载、不提前渲染，任何页面结构与样式都不受影响。
+// ---------------------------------------------------------------------------
+function networkIsFast() {
+  try {
+    const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!c) return true;
+    if (c.saveData) return false;
+    const t = String(c.effectiveType || '');
+    return !t || t === '4g' || t === 'wifi' || t === 'ethernet';
+  } catch (_) { return true; }
+}
+
+let gamesWarmState = 0; // 0 未开始 / 1 进行中 / 2 完成
+function warmGames() {
+  if (gamesWarmState === 2) return;
+  gamesWarmState = 1;
+  const cssOk = ensureGamesCss().catch(() => false);
+  const modOk = loadGamesModule().then(
+    () => { gamesWarmState = 2; },
+    () => { gamesWarmState = 0; } // 失败就允许下次再试
+  );
+  return Promise.all([cssOk, modOk]);
+}
+
+function warmView(name) {
+  if (!VIEW_LOADERS[name]) return Promise.resolve();
+  return loadView(name).catch(() => {});
+}
+
+// 把「桌游」「聊天」「发布」这三处最重的资源挂在悬停/聚焦/按下上：
+// 悬停到点按之间通常有 150–400ms，弱网也能覆盖掉大半等待。
+function bindPrefetchHints(root) {
+  if (!root) return;
+  const map = { games: () => warmGames(), chats: warmView('chat'), chat: () => warmView('chat') };
+  root.querySelectorAll('a[data-nav]').forEach((el) => {
+    const key = el.dataset.nav;
+    const warm = key === 'games' ? warmGames : map[key];
+    if (!warm) return;
+    const fire = () => { try { warm(); } catch (_) { /* ignore */ } };
+    ['pointerenter', 'focus', 'pointerdown', 'touchstart'].forEach((ev) => {
+      el.addEventListener(ev, fire, { passive: true, once: false });
+    });
+  });
+  // 发布面板（post.js）也是点开才下载，先挂上悬停预取
+  const composeBtn = document.getElementById('side-compose-btn');
+  if (composeBtn) {
+    ['pointerenter', 'focus', 'pointerdown'].forEach((ev) => {
+      composeBtn.addEventListener(ev, () => warmView('post'), { passive: true });
+    });
+  }
+}
+
+function warmHeavyOnIdle() {
+  if (!networkIsFast()) return;
+  const run = () => {
+    if (document.body.dataset.route === 'boot') return;
+    warmGames();
+    askSwPrefetchRest();
+  };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 4000 });
+  else setTimeout(run, 2800);
+}
+
+// 首屏与 SW 的首次预缓存都要抢带宽：让 SW 只先缓存启动必需的 6 个文件，
+// 剩下的等页面空闲了再让它补（见 sw.js 的 prefetch-rest 消息）。
+function askSwPrefetchRest() {
+  if (!('serviceWorker' in navigator)) return;
+  const send = () => {
+    navigator.serviceWorker.ready
+      .then((reg) => { if (reg.active) reg.active.postMessage({ type: 'prefetch-rest' }); })
+      .catch(() => {});
+  };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(send, { timeout: 8000 });
+  else setTimeout(send, 4000);
 }
 
 let booted = false;
@@ -204,6 +307,7 @@ function buildShell() {
   }
   updateSidebarUser();
   updateNavBadges();
+  try { bindPrefetchHints(app.querySelector('.shell') || app); } catch (_) { /* ignore */ }
 }
 
 function updateSidebarUser() {  const box = document.getElementById('side-user');
@@ -478,8 +582,12 @@ async function renderRoute() {
     }
   } catch (err) {
     console.error('[route]', err);
+    // 已经把动态模块重试过一次还失败，就别只留一句「加载失败」——
+    // 给一个原地重试按钮（重拉当前路由，不清空登录态），页面总能显示出来
     view = {
-      html: `<div class="card page-error">${emptyState('info', '页面加载失败', err.message || '请稍后重试', `<a class="btn btn-primary" href="#/home">返回首页</a>`)}</div>`,
+      html: `<div class="card page-error">${emptyState('info', '页面加载失败', err.message || '请稍后重试', `
+        <button class="btn btn-primary" type="button" data-retry-route>重新加载本页</button>
+        <a class="btn btn-ghost" href="#/home">返回首页</a>`)}</div>`,
     };
   }
 
@@ -490,6 +598,13 @@ async function renderRoute() {
   clearTimeout(loadingTimer);
   page.innerHTML = view.html;
   currentView = view;
+  const retryBtn = page.querySelector('[data-retry-route]');
+  if (retryBtn) {
+    retryBtn.addEventListener('click', () => {
+      page.innerHTML = '<div class="card page-loading"><span class="spinner"></span><span>重新加载中…</span></div>';
+      renderRoute();
+    });
+  }
   if (typeof view.mount === 'function') {
     try {
       await view.mount(page);
@@ -977,6 +1092,9 @@ async function boot() {
     connectWs();
   }
   registerSw();
+  // 首屏画完、主线程空闲之后，才去补桌游资源与 SW 的其余预缓存，
+  // 避免它们和首屏抢跨境带宽（手机上就是「页面出来了但滚动发涩」的根源之一）
+  warmHeavyOnIdle();
 }
 
 boot().catch((err) => {
