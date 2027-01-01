@@ -10,7 +10,7 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v71';
+const CACHE = 'campus-circle-v73';
 // 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
 // 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
 const BUILD = '20270101h';
@@ -46,12 +46,14 @@ const REST_SHELL = [
   './manifest.webmanifest',
 ];
 
-// 逐个 add 并吞掉单文件失败：某个资源 404 也不会让整份预缓存作废
+// 逐个 add 并吞掉单文件失败：某个资源 404 也不会让整份预缓存作废。
+// 用 cache:'reload' 绕开浏览器 HTTP 缓存——GitHub Pages 给静态文件 10 分钟 max-age，
+// 发版后前 10 分钟里「新 HTML + 旧 app.js」会一直被旧缓存喂住；这里强制取网络最新。
 function precache(urls, skipExisting) {
   return caches.open(CACHE).then((cache) => Promise.all(urls.map(async (url) => {
     try {
       if (skipExisting && (await cache.match(url))) return;
-      await cache.add(url);
+      await cache.add(new Request(url, { cache: 'reload' }));
     } catch (_) { /* 单个失败不影响其它文件 */ }
   }))).catch(() => {});
 }
