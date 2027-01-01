@@ -8,6 +8,10 @@ import {
   SIZE, EMPTY, BLACK, WHITE, emptyBoard, checkWin, chooseAiMove, boardHtml,
   otherStone, inBounds, stoneName, rulesHtml,
 } from './gomoku.js';
+import { createClock, clockBarHtml, paintClockBar, clockView } from './online-clock.js';
+
+// 计时规则：每步 30 秒、每人 5 分钟，超时判负
+const CLOCK_CFG = { stepMs: 30 * 1000, totalMs: 5 * 60 * 1000 };
 
 function makeGame() {
   return { board: emptyBoard(), turn: BLACK, history: [], result: null };
@@ -30,6 +34,11 @@ export function createGomokuOnline(opts = {}) {
   let lastLobbySeq = 0;
   let lastStateSeq = 0;
   let searchTimer = null;
+  let clock = null;
+  let clockTimer = null;
+  let clockSeenAt = 0;
+  let seqClock = 0;
+  let lastClockPush = 0;
 
   function mySeat() {
     if (!room || !lobby) return -1;
@@ -52,13 +61,36 @@ export function createGomokuOnline(opts = {}) {
     };
   }
 
+  function clockSnapshot() {
+    return clock ? clock.snapshot() : null;
+  }
+
+  function clockData() {
+    if (room && room.conn.isHost && clock) return clock.snapshot();
+    return clockView(game && game.clock, clockSeenAt, Date.now());
+  }
+
+  function clockBar() {
+    if (phase !== 'playing' || !game) return '';
+    return clockBarHtml(clockData(), lobby ? lobby.seats : [], {
+      myUid: room && room.conn.profile ? room.conn.profile.uid : '',
+      stepLabel: '每步 30 秒',
+      totalLabel: '每人 5 分钟',
+    });
+  }
+
+  function paintClocks() {
+    if (!rootEl || !game || phase !== 'playing') return;
+    paintClockBar(rootEl, clockData());
+  }
+
   function broadcast() {
     if (!room || !room.conn.active || !room.conn.isHost || !room.conn.link) return;
     if (room.conn.isHost) {
       lobby = buildLobby();
       room.conn.link.send('lobby', { lobby, seq: ++seqLobby });
       if (phase !== 'lobby' && game) {
-        room.conn.link.send('state', { state: game, seq: ++seqState });
+        room.conn.link.send('state', { state: { ...game, clock: clockSnapshot() }, seq: ++seqState });
       }
     }
   }
@@ -66,6 +98,7 @@ export function createGomokuOnline(opts = {}) {
   function publish() {
     if (room && room.conn.isHost) {
       lobby = buildLobby();
+      if (game) game.clock = clockSnapshot();
       broadcast();
     }
     render();
@@ -108,6 +141,7 @@ export function createGomokuOnline(opts = {}) {
           <p>${isHost
             ? '好友输入房间码加入后会替换空位；开启人机补齐时空位由 AI 自动补上，对局中离房也会转由 AI 接管。'
             : '你已进入房间，房主开始对局后即可落子。空位可由 AI 人机补齐。'}</p>
+          <p class="online-clock-note">⏱ 本房计时：每步 30 秒、每人 5 分钟，步时或局时用完即判负。</p>
         </div>
         <div class="online-seat-grid two">${seats}</div>
         <p class="online-seat-summary">${icon('users')}<span>${seatSummaryText(lobby.seats, lobby.seats.length)}</span></p>
@@ -127,8 +161,11 @@ export function createGomokuOnline(opts = {}) {
       const winnerSeat = seatOfColor(game.result.winner);
       const occ = lobby.seats[winnerSeat];
       const who = occ ? occ.name : stoneName(game.result.winner);
-      if (me >= 0 && winnerSeat === me) return `你赢了！${stoneName(game.result.winner)}五子连珠`;
-      return `${who} 获胜 · ${stoneName(game.result.winner)}五子连珠`;
+      const how = game.result.reason === 'timeout'
+        ? (game.result.timeoutKind === 'total' ? '局时耗尽' : '步时超时')
+        : `${stoneName(game.result.winner)}五子连珠`;
+      if (me >= 0 && winnerSeat === me) return `你赢了！对方${how}`;
+      return `${who} 获胜 · 对方${how}`;
     }
     const turnSeat = seatOfColor(game.turn);
     const occ = lobby.seats[turnSeat];
@@ -151,7 +188,9 @@ export function createGomokuOnline(opts = {}) {
     }).join('') : '';
     const resultOverlay = game && game.result
       ? `<div class="online-result-banner ${game.result.winner === EMPTY ? 'draw' : ''}">
-          <b>${game.result.winner === EMPTY ? '平局' : `${escapeHtml((lobby.seats[seatOfColor(game.result.winner)] || {}).name || stoneName(game.result.winner))} 获胜`}</b>
+          <b>${game.result.winner === EMPTY
+            ? '平局'
+            : `${escapeHtml((lobby.seats[seatOfColor(game.result.winner)] || {}).name || stoneName(game.result.winner))} 获胜${game.result.reason === 'timeout' ? ` · 对方${game.result.timeoutKind === 'total' ? '局时耗尽' : '步时超时'}` : ''}`}</b>
           ${isHost ? `<button class="btn btn-primary btn-sm" id="gm-online-restart" type="button">${icon('refresh')}<span>再来一局</span></button>` : '<span>等待房主重新开始…</span>'}
         </div>`
       : '';
@@ -162,6 +201,7 @@ export function createGomokuOnline(opts = {}) {
     const dotPlayer = game && game.result ? (game.result.winner || BLACK) : (game ? game.turn : BLACK);
     return `<div class="online-game gm-online">
       <div class="online-players-bar">${players}</div>
+      ${clockBar()}
       <div class="gm-layout">
         <section class="card gm-board-card">
           <div class="gm-toolbar">
@@ -177,7 +217,7 @@ export function createGomokuOnline(opts = {}) {
           </div>
           ${resultOverlay}
           <div class="gm-controls">${controls}</div>
-          <p class="games-note">${icon('info')} 联机模式：房主权威判定落子与胜负；当前轮到 ${escapeHtml(lobby && game ? ((lobby.seats[seatOfColor(game.turn)] || {}).name || stoneName(game.turn)) : '')}。</p>
+          <p class="games-note">${icon('info')} 联机模式：房主权威判定落子与胜负；当前轮到 ${escapeHtml(lobby && game ? ((lobby.seats[seatOfColor(game.turn)] || {}).name || stoneName(game.turn)) : '')}。计时每步 30 秒、每人 5 分钟，任一用完即判负。</p>
         </section>
         <aside class="gm-side">
           <section class="card gm-rules-card">${rulesDetails('五子棋 · 规则速查', rulesHtml(), true)}</section>
@@ -197,6 +237,43 @@ export function createGomokuOnline(opts = {}) {
       room.setBody(lobbyHtml());
     } else {
       room.setBody(gameHtml());
+    }
+    paintClocks();
+  }
+
+  /** 房主侧：推进计时，超时判负，并按秒校正广播。 */
+  function hostClockTick() {
+    if (!room || !room.conn.isHost || phase !== 'playing' || !game || !clock) return;
+    if (!game.result) {
+      const timeout = clock.tick(Date.now());
+      if (timeout) { endByTimeout(timeout); return; }
+      const now = Date.now();
+      if (now - lastClockPush >= 900) {
+        lastClockPush = now;
+        if (room.conn.link && room.conn.active) {
+          room.conn.link.send('clock', { clock: clockSnapshot(), seq: ++seqClock });
+        }
+      }
+    }
+    paintClocks();
+  }
+
+  function endByTimeout(result) {
+    if (!game || game.result) return;
+    const loserColor = colorOfSeat(result.expired === 1 ? 1 : 0);
+    game.result = {
+      winner: otherStone(loserColor),
+      line: [],
+      reason: 'timeout',
+      timeoutKind: result.reason === 'total' ? 'total' : 'step',
+    };
+    game.clock = clockSnapshot();
+    clearBotTimer();
+    publish();
+    const me = mySeat();
+    if (me >= 0) {
+      const won = game.result.winner === colorOfSeat(me);
+      toast(won ? `对方${result.reason === 'total' ? '局时耗尽' : '步时超时'}，你赢了！` : `你的${result.reason === 'total' ? '局时耗尽' : '步时超时'}，本局判负`, won ? 'success' : 'error', 3400);
     }
   }
 
@@ -228,6 +305,10 @@ export function createGomokuOnline(opts = {}) {
   function tryHostMove(seat, x, y) {
     if (!room || !room.conn.isHost) return { ok: false };
     if (phase !== 'playing' || !game || game.result) return { ok: false, message: '本局已结束' };
+    if (clock) {
+      const timeout = clock.tick(Date.now());
+      if (timeout) { endByTimeout(timeout); return { ok: false, message: '本步已超时' }; }
+    }
     const color = colorOfSeat(seat);
     if (color !== game.turn) return { ok: false, message: '还没轮到你落子' };
     if (!inBounds(x, y) || game.board[y][x] !== EMPTY) return { ok: false, message: '这里不能落子' };
@@ -238,6 +319,10 @@ export function createGomokuOnline(opts = {}) {
     else if (game.history.length >= SIZE * SIZE) game.result = { winner: EMPTY, line: [] };
     else game.turn = otherStone(color);
     clearBotTimer();
+    if (clock) {
+      if (game.result) clock.stop();
+      else clock.start(seatOfColor(game.turn));
+    }
     publish();
     if (!game.result) scheduleBot();
     return { ok: true };
@@ -251,25 +336,34 @@ export function createGomokuOnline(opts = {}) {
     }
     phase = 'playing';
     game = makeGame();
+    clock = createClock(CLOCK_CFG);
+    clock.start(0);
+    clockSeenAt = Date.now();
+    lastClockPush = 0;
     clearBotTimer();
     publish();
     scheduleBot();
-    toast('对局开始，黑棋先行', 'success', 1600);
+    toast('对局开始，黑棋先行（每步 30 秒 · 每人 5 分钟）', 'success', 2200);
   }
 
   function restartGame() {
     if (!room || !room.conn.isHost) return;
     phase = 'playing';
     game = makeGame();
+    clock = createClock(CLOCK_CFG);
+    clock.start(0);
+    clockSeenAt = Date.now();
+    lastClockPush = 0;
     clearBotTimer();
     publish();
     scheduleBot();
-    toast('棋盘已重置，黑棋先行', 'success', 1600);
+    toast('棋盘已重置，黑棋先行，计时重新开始', 'success', 1900);
   }
 
   function backToLobby() {
     if (!room || !room.conn.isHost) return;
     clearBotTimer();
+    if (clock) { clock.stop(); clock = null; }
     phase = 'lobby';
     game = null;
     publish();
@@ -330,7 +424,13 @@ export function createGomokuOnline(opts = {}) {
         if (typeof msg.seq === 'number' && msg.seq <= lastStateSeq) return;
         lastStateSeq = msg.seq || 0;
         game = msg.state;
+        clockSeenAt = Date.now();
         render();
+      } else if (msg.kind === 'clock' && msg.clock) {
+        clockSeenAt = Date.now();
+        if (game) game.clock = msg.clock;
+        if (game && msg.clock.expired >= 0) render();
+        else paintClocks();
       }
     }
   }
@@ -370,6 +470,11 @@ export function createGomokuOnline(opts = {}) {
     clearBotTimer();
     if (hostTimer) { clearInterval(hostTimer); hostTimer = null; }
     if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    clock = null;
+    clockSeenAt = 0;
+    seqClock = 0;
+    lastClockPush = 0;
     seatRoom = null;
     phase = 'lobby';
     game = null;
@@ -406,6 +511,12 @@ export function createGomokuOnline(opts = {}) {
         if (room && room.conn.active && !room.conn.isHost && !lobby) render();
       }, 2200);
     }
+    // 双方都跑一个 250ms 的时钟刷新：房主推进并广播，客人只做本地插值展示
+    clockTimer = setInterval(() => {
+      if (!room || !room.conn.active) return;
+      if (room.conn.isHost) hostClockTick();
+      else paintClocks();
+    }, 250);
   }
 
   return {
