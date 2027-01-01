@@ -129,6 +129,15 @@ function writeCache(key, data, persist) {
   }
 }
 
+// 判断某个 GET 结果是否还在有效期内（用于启动阶段决定「直接画缓存」还是「等聚合接口」）
+export function hasApiCache(path, ttl, persist = false) {
+  try {
+    return !!readCache(String(path), ttl, persist);
+  } catch (_) {
+    return false;
+  }
+}
+
 // 把「一次聚合请求」里顺带拿到的数据预先塞进 GET 缓存，让后续同一 URL 的请求直接命中，
 // 不再多发一次往返（/api/boot 里的 feed / conversations 就是这么复用的）。
 export function seedApiCache(path, data, persist = false) {

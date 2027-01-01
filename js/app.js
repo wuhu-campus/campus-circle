@@ -3,7 +3,7 @@
 import {
   icon, escapeHtml, avatarHtml, toast, confirmDialog, applyPrefs, clearPrefs, brandMarkHtml,
 } from './ui.js';
-import { api, setToken, clearToken, getToken, clearApiCache, seedApiCache } from './api.js';
+import { api, setToken, clearToken, getToken, clearApiCache, seedApiCache, hasApiCache } from './api.js';
 import { wsUrl } from './config.js';
 import { hasRealtime, connectUserChannel } from './realtime.js';
 import { state, ctx } from './context.js';
@@ -965,7 +965,12 @@ async function boot() {
     }
   });
 
-  // 先把页面画出来（首页自身会并行拉栏目与内容），会话列表与实时连接随后补
+  // 先把页面画出来（首页自身会并行拉栏目与内容），会话列表与实时连接随后补。
+  // 例外：本地没有可用的 feed 缓存时（刚登录 / 刚清过缓存），等聚合接口回来再进站——
+  // 它本身就带着 feed，先渲染反而会再发一次同样的请求，冷启动时白多等一两秒。
+  if (state.user && !hasApiCache(feedPath, 60000, true)) {
+    await Promise.race([bootData, new Promise((r) => setTimeout(r, 4000))]);
+  }
   await renderRoute();
   if (state.user) {
     refreshConversations();
