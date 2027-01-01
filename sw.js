@@ -1,4 +1,4 @@
-﻿/* 校园圈 Service Worker：仅缓存静态壳资源，API/上传/WebSocket 始终走网络
+/* 校园圈 Service Worker：仅缓存静态壳资源，API/上传/WebSocket 始终走网络
  *
  * 缓存策略（2027-01 提速改造）：
  *  - 页面导航：网络优先，但最多等 2.5 秒；超时/失败立刻用缓存里的 index.html，
@@ -9,7 +9,7 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v58';
+const CACHE = 'campus-circle-v59';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;

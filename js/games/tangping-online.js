@@ -224,20 +224,21 @@ export function createTangpingOnline(opts = {}) {
       return `<div class="online-seat-card">${seatChipHtml(occ, { isMe, badge, sub })}</div>`;
     }).join('');
     const unseated = !isHost && mySeat() < 0;
-    const diff = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;
+    const diffId = isHost ? difficulty : (lobby.difficulty || 'normal');
+    const diff = DIFFICULTIES[diffId] || DIFFICULTIES.normal;
     const diffBlock = isHost
       ? `<div class="tp-setup-count tp-setup-diff">
           <span class="tp-setup-label">难度（房主选择，开局后全场统一）</span>
           <div class="tp-diff-row">
             ${DIFFICULTY_ORDER.map((id) => {
               const d = DIFFICULTIES[id];
-              return `<button class="tp-diff-btn${id === difficulty ? ' active' : ''}" data-diff="${id}" data-online-diff="${id}" type="button">
+              return `<button class="tp-diff-btn${id === diffId ? ' active' : ''}" data-diff="${id}" data-online-diff="${id}" type="button">
                 <b>${d.label}</b><span>${d.hint}</span>
               </button>`;
             }).join('')}
           </div>
         </div>`
-      : `<p class="online-seat-summary">${icon('info')}<span>难度：${difficultyLabel(difficulty)} · ${diff.desc}（由房主选择）</span></p>`;
+      : `<p class="online-seat-summary">${icon('info')}<span>难度：${difficultyLabel(diffId)} · ${diff.desc}（由房主选择）</span></p>`;
     const controls = isHost
       ? `<button class="btn btn-ghost btn-sm" id="tp-online-botfill" type="button">${icon('bot')}<span>${lobby.botFill ? '空位人机守夜助手：开' : '空位人机守夜助手：关'}</span></button>
          <button class="btn btn-primary" id="tp-online-start" type="button"${lobby.canStart ? '' : ' disabled'}>${icon('play')}<span>开始守夜</span></button>`
