@@ -37,6 +37,42 @@ export const TOWER_DEFS = {
   },
 };
 
+// ---------- 宿舍道具箱（联机里由房主权威执行，客人只发动作看快照） ----------
+// 四种道具：一次买一次用，冷却全场共享；效果都落在「全场」，不是只帮自己那张床。
+export const ITEMS = {
+  repair: {
+    id: 'repair', name: '应急抢修', emoji: '🧰', cost: 40, cd: 45,
+    desc: '房门回 35% 上限血；门破了就救血最少的床（+30% 上限）',
+  },
+  chill: {
+    id: 'chill', name: '寒霜符', emoji: '🧊', cost: 55, cd: 60, dur: 5,
+    desc: '猎梦被冻 5 秒，移动速度只剩 30%（撤退路上也能冻）',
+  },
+  overclock: {
+    id: 'overclock', name: '炮台超频', emoji: '⚡', cost: 70, cd: 75, dur: 9,
+    desc: '全场炮台 9 秒内射速提升到 1.9 倍',
+  },
+  supply: {
+    id: 'supply', name: '空投补给', emoji: '🎁', cost: 0, cd: 100, gold: 90,
+    desc: '立刻给自己这张床空投 90 金币（免费，但冷却最长）',
+  },
+};
+export const ITEM_ORDER = ['repair', 'chill', 'overclock', 'supply'];
+
+export function itemStateInit() {
+  return { cd: {}, buffs: { chill: 0, overclock: 0 } };
+}
+
+export function itemCdLeft(state, id) {
+  if (!state || !state.items || !state.items.cd) return 0;
+  return Math.max(0, state.items.cd[id] || 0);
+}
+
+export function itemBuffLeft(state, key) {
+  if (!state || !state.items || !state.items.buffs) return 0;
+  return Math.max(0, state.items.buffs[key] || 0);
+}
+
 export function gunDamage(level) {
   return Math.round(TOWER_DEFS.gun.baseDamage * TOWER_DEFS.gun.damageGrow ** (level - 1));
 }
@@ -254,6 +290,8 @@ export function newState(opts = {}) {
     paused: false,
     shake: 0,
     floatTexts: [],
+    // 道具箱：各道具冷却 + 寒霜/超频两个限时增益
+    items: itemStateInit(),
     // 合作（多人床）：一张床 N 个人一起躺
     coop,
     sleepers,
@@ -470,10 +508,13 @@ function updateBoss(state, dt, hooks) {
 
   const factor = bossSlowFactor(state, boss);
   boss.slowFactor = factor;
+  // 寒霜符：被冻住时脚步只剩三成
+  const chill = itemBuffLeft(state, 'chill') > 0 ? 0.3 : 1;
+  boss.chill = chill < 1 ? 1 : 0;
 
   if (boss.state === 'retreat') {
     const laneX = boss.lane === 'L' ? LANE_L : LANE_R;
-    const sp = BOSS.retreatSpeed * (0.55 + 0.45 * factor);
+    const sp = BOSS.retreatSpeed * (0.55 + 0.45 * factor) * chill;
     boss.y -= sp * dt;
     const dx = laneX - boss.x;
     if (Math.abs(dx) > 1) boss.x += Math.sign(dx) * Math.min(Math.abs(dx), sp * dt);
@@ -497,7 +538,7 @@ function updateBoss(state, dt, hooks) {
     return;
   }
 
-  const move = boss.speed * factor * dt;
+  const move = boss.speed * factor * chill * dt;
   if (boss.state === 'lane') {
     boss.y += move;
     if (boss.y >= JOIN_Y) {
@@ -553,7 +594,7 @@ function updateTowers(state, dt, hooks) {
     if (tw.cd > 0) continue;
     if (!boss || boss.y < -10 || boss.hp <= 0) continue;
     if (dist(slot.x, slot.y, boss.x, boss.y) > gunRange(tw.level)) continue;
-    tw.cd = gunRate(tw.level);
+    tw.cd = gunRate(tw.level) * (itemBuffLeft(state, 'overclock') > 0 ? 0.53 : 1);
     tw.angle = Math.atan2(boss.y - slot.y, boss.x - slot.x);
     tw.recoil = 1;
     state.beams.push({ x1: slot.x, y1: slot.y, x2: boss.x, y2: boss.y, life: 0.12, max: 0.12 });
@@ -581,6 +622,13 @@ export function updateTangping(state, dt, hooks = {}) {
   if (state.phase === 'over') return;
   dt = Math.min(dt, 0.05);
   state.time += dt;
+  // 道具：冷却与限时增益在这儿走表
+  if (state.items) {
+    const cds = state.items.cd;
+    if (cds) for (const k in cds) if (cds[k] > 0) cds[k] = Math.max(0, cds[k] - dt);
+    const buffs = state.items.buffs;
+    if (buffs) for (const k in buffs) if (buffs[k] > 0) buffs[k] = Math.max(0, buffs[k] - dt);
+  }
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
   if (state.beds) {
     for (const bed of state.beds) {
@@ -608,6 +656,85 @@ export function updateTangping(state, dt, hooks = {}) {
 }
 
 // ---------- 建造 / 升级动作 ----------
+
+// ---------- 道具动作 ----------
+/**
+ * 用一件道具：冷却全场共享、费用记在「当前操作那张床」的钱包上、效果落全场。
+ * 房主/单机直接调用；联机客人把它当普通 action 发给房主，由房主执行后广播快照。
+ */
+export function applyTangpingItem(state, id, by = null) {
+  const def = ITEMS[id];
+  if (!def) return { ok: false, message: '无效道具' };
+  if (!state || state.phase === 'over') return { ok: false, message: '本局已结束' };
+  if (!state.items) state.items = itemStateInit();
+  const left = itemCdLeft(state, id);
+  if (left > 0) return { ok: false, message: `${def.name}还在冷却（${Math.ceil(left)}s）` };
+  const boss = bossOf(state);
+  if ((id === 'chill' || id === 'overclock') && (state.phase !== 'wave' || !boss)) {
+    return { ok: false, message: '猎梦还没下来，先留着这个道具' };
+  }
+  if (walletGoldOf(state, by) < def.cost) {
+    return { ok: false, message: `金币不足，${def.name}需要 ${def.cost} 金币` };
+  }
+
+  if (id === 'repair') {
+    const doorMax = doorMaxHp(state.doorLevel);
+    if (state.doorHp > 0) {
+      const heal = Math.round(doorMax * 0.35);
+      spendGoldFrom(state, by, def.cost);
+      state.doorHp = Math.min(doorMax, Math.round(state.doorHp + heal));
+      state.items.cd[id] = def.cd;
+      addFloat(state, `🧰 抢修房门 +${heal}`, DOOR_X, DOOR_Y - 26, '#7dd3fc');
+      return { ok: true, item: id };
+    }
+    // 门已经破了：改成救血最少的那张床
+    if (state.beds) {
+      const target = aliveBeds(state).filter((b) => b.hp > 0)
+        .sort((a, b) => (a.hp / bedMaxOf(state, a)) - (b.hp / bedMaxOf(state, b)))[0];
+      if (!target) return { ok: false, message: '床都被拆了，抢修也没用了' };
+      const max = bedMaxOf(state, target);
+      const heal = Math.round(max * 0.3);
+      spendGoldFrom(state, by, def.cost);
+      target.hp = Math.min(max, Math.round(target.hp + heal));
+      state.items.cd[id] = def.cd;
+      addFloat(state, `🧰 抢修${target.name}的床 +${heal}`, target.x, target.y - 46, '#7dd3fc');
+      return { ok: true, item: id };
+    }
+    if (state.bedHp <= 0) return { ok: false, message: '床已经被拆了，抢修也没用了' };
+    const max = bedMaxHpFor(state, state.bedLevel);
+    const heal = Math.round(max * 0.3);
+    spendGoldFrom(state, by, def.cost);
+    state.bedHp = Math.min(max, Math.round(state.bedHp + heal));
+    state.items.cd[id] = def.cd;
+    addFloat(state, `🧰 抢修床 +${heal}`, BED_X, BED_Y - 46, '#7dd3fc');
+    return { ok: true, item: id };
+  }
+
+  if (id === 'chill') {
+    spendGoldFrom(state, by, def.cost);
+    state.items.cd[id] = def.cd;
+    state.items.buffs.chill = Math.max(state.items.buffs.chill || 0, def.dur);
+    addFloat(state, `🧊 寒霜符 · 猎梦被冻 ${def.dur}s`, boss.x, boss.y - 30, '#93c5fd');
+    return { ok: true, item: id };
+  }
+
+  if (id === 'overclock') {
+    spendGoldFrom(state, by, def.cost);
+    state.items.cd[id] = def.cd;
+    state.items.buffs.overclock = Math.max(state.items.buffs.overclock || 0, def.dur);
+    addFloat(state, `⚡ 炮台超频 ${def.dur}s`, DOOR_X, DOOR_Y - 44, '#fbbf24');
+    return { ok: true, item: id };
+  }
+
+  // 空投补给：免费的应急钱，冷却最长
+  spendGoldFrom(state, by, def.cost);
+  state.items.cd[id] = def.cd;
+  gainGoldTo(state, by, def.gold);
+  const wallet = walletBedOf(state, by);
+  addFloat(state, `🎁 空投 +${def.gold} 金币`,
+    wallet ? wallet.x : BED_X, (wallet ? wallet.y : BED_Y) - 40, '#fde047');
+  return { ok: true, item: id };
+}
 
 export function applyTangpingAction(state, action) {
   if (!action || typeof action !== 'object') return { ok: false, message: '无效操作' };
@@ -700,6 +827,10 @@ export function applyTangpingAction(state, action) {
     state.bedHp = Math.min(bedMaxHp(state.bedLevel), state.bedHp + (bedMaxHp(state.bedLevel) - oldMax));
     addFloat(state, `床 Lv.${state.bedLevel}`, BED_X, BED_Y - 46, '#86efac');
     return { ok: true };
+  }
+  // 道具：与建造升级走同一条动作通道（联机里客人发、房主执行）
+  if (typeof act === 'string' && act.indexOf('item-') === 0) {
+    return applyTangpingItem(state, act.slice(5), by);
   }
   return { ok: false, message: '无效操作' };
 }

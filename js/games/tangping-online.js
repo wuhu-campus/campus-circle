@@ -8,6 +8,7 @@ import {
   newState, updateTangping, applyTangpingAction, decideTangpingAiAction, runTangpingCoopAi, rulesHtml,
 } from './tangping-engine.js';
 import { tangpingLayoutHtml, mountTangpingStage } from './tangping-stage.js';
+import { mountItemsBar } from './tangping-items.js?v=1';
 import { DIFFICULTIES, DIFFICULTY_ORDER, difficultyLabel } from './tangping-difficulty.js';
 
 function snapshotOf(state) {
@@ -37,6 +38,10 @@ function snapshotOf(state) {
     paused: state.paused,
     shake: state.shake,
     floatTexts: state.floatTexts.map((f) => ({ ...f })),
+    // 道具箱：冷却 + 限时增益，客人的道具栏就是照这份快照画的
+    items: state.items
+      ? { cd: { ...(state.items.cd || {}) }, buffs: { ...(state.items.buffs || {}) } }
+      : null,
   };
 }
 
@@ -57,6 +62,7 @@ export function createTangpingOnline(opts = {}) {
   let lastLobbySeq = 0;
   let lastStateSeq = 0;
   let stage = null;
+  let itemsBar = null;
   let stageMounted = false;
   let prevSnapPhase = '';
   let difficulty = 'normal';
@@ -158,6 +164,10 @@ export function createTangpingOnline(opts = {}) {
   }
 
   function destroyStage() {
+    if (itemsBar) {
+      try { itemsBar.destroy(); } catch (err) { console.error('[tangping-online]', err); }
+      itemsBar = null;
+    }
     if (stage) {
       try { stage.destroy(); } catch (err) { console.error('[tangping-online]', err); }
       stage = null;
@@ -261,6 +271,7 @@ export function createTangpingOnline(opts = {}) {
         note: isHost
           ? '联机模式（房主）：你负责运行模拟，可暂停 / 重开；每人一张床、各自金币，房门与炮台位共用，空位由 AI 守夜助手用自己的钱补位。'
           : '联机模式：点建造位用你自己那张床的金币建造或升级，切换床看下方名字条；暂停与重开由房主控制。',
+        buildExtraHtml: '<div class="tp-items-host" id="tp-items"></div>',
       })}
     </div>`;
   }
@@ -356,6 +367,30 @@ export function createTangpingOnline(opts = {}) {
       },
     });
     stageMounted = true;
+    itemsBar = mountItemsBar({
+      root: rootEl,
+      state,
+      canUse: () => phase === 'playing' && state.phase !== 'over' && !state.paused
+        && (isHost || mySeat() >= 0),
+      onUse(itemId) {
+        if (state.phase === 'over') return;
+        const act = { type: `item-${itemId}` };
+        if (isHost) {
+          // 道具费记在房主自己那张床上，效果落全场
+          const mine = myBed();
+          const res = applyTangpingAction(state, mine >= 0 ? { ...act, bed: mine } : act);
+          if (res && res.ok) broadcastState();
+          else if (res && res.message) toast(res.message, 'info', 1700);
+          if (stage) stage.refresh();
+          if (itemsBar) itemsBar.refresh();
+          return;
+        }
+        if (mySeat() < 0) { toast('观战中，无法使用道具', 'info', 1700); return; }
+        const bed = myBed();
+        conn.link.send('action', { action: bed >= 0 ? { ...act, bed } : act });
+        if (itemsBar) itemsBar.refresh();
+      },
+    });
   }
 
   // ---------- 房主逻辑 ----------

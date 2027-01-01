@@ -21,6 +21,7 @@ export function tangpingLayoutHtml({
   tipHtml = '',
   rulesHtmlText = rulesHtml(),
   tips = null,
+  buildExtraHtml = '',
 } = {}) {
   return `<div class="tp-layout">
     <section class="card tp-main-card">
@@ -44,6 +45,7 @@ export function tangpingLayoutHtml({
         <div class="tp-overlay" id="tp-overlay" hidden></div>
       </div>
       <div class="tp-build" id="tp-build"></div>
+      ${buildExtraHtml}
       <p class="games-note" id="tp-hint">${icon('info')} ${note}</p>
     </section>
     <aside class="tp-side">
