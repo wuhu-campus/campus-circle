@@ -8,6 +8,7 @@ import {
   setRoomStatus, createRoomLink,
 } from './room.js';
 import { startRoomAdvertiser } from './lobby.js';
+import { mountRoomSocial } from './room-social.js';
 
 export function onlinePageHtml(title, subtitle, tag = '联机') {
   return `<div class="games-page online-page">
@@ -68,8 +69,16 @@ export function setupOnlineRoom(cfg) {
     code: '', role: '', isHost: false, profile: meProfile(),
     link: null, mode: hasCloudRooms() ? 'cloud' : 'local', refs: null, active: false,
     peers: [], capacity, createdAt: 0, adv: null, roomSize: 0, roomMode: '',
+    social: null,
   };
   let destroyed = false;
+
+  // 房间内的成员 / 聊天 / 加好友面板（所有联机游戏共用）
+  function stopSocial() {
+    if (!conn.social) return;
+    try { conn.social.destroy(); } catch (err) { console.error('[online]', err); }
+    conn.social = null;
+  }
 
   // 房主把房间挂到「在线房间大厅」；离开 / 掉线后停止广播，房间随之解散
   function stopAdvertiser() {
@@ -81,6 +90,7 @@ export function setupOnlineRoom(cfg) {
   function showEntry() {
     if (destroyed || !roomRoot) return;
     stopAdvertiser();
+    stopSocial();
     conn.active = false;
     if (conn.link) {
       try { conn.link.close(false); } catch (_) { /* ignore */ }
@@ -167,6 +177,7 @@ export function setupOnlineRoom(cfg) {
         if (destroyed || conn.link !== link) return;
         conn.peers = Array.isArray(peers) ? peers : [];
         if (conn.adv) conn.adv.update();
+        if (conn.social) conn.social.updateMembers();
         if (typeof onPeers === 'function') {
           try { onPeers(peers, conn); } catch (err) { console.error('[online]', err); }
         }
@@ -193,6 +204,15 @@ export function setupOnlineRoom(cfg) {
     });
     conn.link = link;
     conn.mode = link.mode;
+    // 房间社交面板：成员（可看主页 / 加好友）+ 独立频道的房间聊天
+    try {
+      conn.social = mountRoomSocial({
+        root, code, gameId, profile: conn.profile, getPeers: () => conn.peers,
+      });
+    } catch (err) {
+      console.error('[online] social', err);
+      conn.social = null;
+    }
     // 房主把房间挂到大厅（只有房主广播，其他人是观众）
     if (conn.isHost) {
       conn.adv = startRoomAdvertiser({
@@ -238,6 +258,7 @@ export function setupOnlineRoom(cfg) {
     close() {
       destroyed = true;
       stopAdvertiser();
+      stopSocial();
       conn.active = false;
       if (conn.link) {
         try { conn.link.close(true); } catch (_) { /* ignore */ }

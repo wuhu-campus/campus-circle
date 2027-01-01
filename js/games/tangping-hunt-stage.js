@@ -13,8 +13,6 @@ import {
 } from './tangping-hunt-engine.js';
 
 const { sprite, blit, blitAt, label, drawBar, ghostSprite, ghostTierFor } = S;
-console.log('[hunt-stage] v3');
-
 export function huntRulesHtml(variant) {
   const solo = variant !== 'pvp';
   return `<ul class="rules-list">

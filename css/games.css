@@ -2014,3 +2014,50 @@ html[data-mode="dark"] .ht-slot.is-built { color: #a5b4fc; }
   .ht-upg { flex: 1 1 100%; }
   .tp-hint { font-size: 10px; }
 }
+/* ---------- 房间社交：成员 / 聊天 / 加好友 ---------- */
+.room-social { margin-bottom: 14px; padding: 12px 14px; }
+.room-social-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.rs-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+.rs-title svg { width: 15px; height: 15px; }
+.rs-title b { color: var(--text); font-size: 14px; font-weight: 800; }
+.rs-chat-toggle { position: relative; gap: 6px; }
+.rs-chat-toggle.is-open { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); }
+.rs-unread { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 10.5px; font-style: normal; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--card); }
+
+.rs-members { display: flex; gap: 8px; flex-wrap: wrap; }
+.rs-member { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-soft); min-width: 0; }
+.rs-member.is-me { background: var(--primary-soft); border-color: var(--primary-border); }
+.rs-member-info { display: flex; flex-direction: column; min-width: 0; }
+.rs-member-info b { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--text); max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-member-info small { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.rs-badge { font-style: normal; font-size: 9.5px; padding: 1px 5px; border-radius: 6px; background: var(--primary); color: #fff; }
+.rs-self { font-size: 10.5px; color: var(--text-3); }
+.rs-actions { display: inline-flex; gap: 4px; margin-left: 2px; }
+.rs-link { display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text-2); font-size: 10.5px; cursor: pointer; }
+.rs-link svg { width: 11px; height: 11px; }
+.rs-link:hover { border-color: var(--primary-border); color: var(--primary); background: var(--primary-soft); }
+
+.rs-chat { margin-top: 12px; border-top: 1px dashed var(--border); padding-top: 11px; }
+.rs-msgs { max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding-right: 4px; }
+.rs-empty { margin: 0; font-size: 11.5px; color: var(--text-3); }
+.rs-msg { display: flex; gap: 8px; align-items: flex-start; }
+.rs-msg.is-me { flex-direction: row-reverse; }
+.rs-msg .avatar { flex: none; }
+.rs-bubble { max-width: min(78%, 420px); padding: 7px 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border-soft); }
+.rs-msg.is-me .rs-bubble { background: var(--primary-soft); border-color: var(--primary-border); }
+.rs-meta { display: flex; align-items: baseline; gap: 6px; font-size: 10.5px; color: var(--text-3); }
+.rs-meta b { font-size: 11px; }
+.rs-meta time { font-size: 10px; color: var(--text-3); }
+.rs-text { font-size: 12.5px; color: var(--text); line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.rs-form { display: flex; gap: 8px; margin-top: 10px; }
+.rs-form input { flex: 1; min-width: 0; height: 34px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font-size: 12.5px; font-family: inherit; }
+.rs-form input:focus { outline: none; border-color: var(--primary-border); background: var(--card); }
+
+.avatar-xs { width: 24px; height: 24px; font-size: 11px; }
+
+@media (max-width: 720px) {
+  .room-social { padding: 11px 12px; }
+  .rs-member-info b { max-width: 84px; }
+  .rs-bubble { max-width: 84%; }
+  .rs-msgs { max-height: 168px; }
+}

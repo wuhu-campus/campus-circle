@@ -69,7 +69,9 @@ export function meProfile() {
   const uid = hasCloudRooms() ? `u:${base}` : `u:${base}:${tabId()}`;
   const name = Array.from(String(u.nickname || u.name || '玩家')).slice(0, 12).join('') || '玩家';
   const color = Number.isInteger(u.color) ? ((u.color % 8) + 8) % 8 : 0;
-  return { uid, name, color, avatar: String(u.avatar || '') };
+  // userId 用于房间里的「看主页 / 加好友」，未登录游客为空串
+  const userId = u.id != null && String(u.id) !== '' ? String(u.id) : '';
+  return { uid, name, color, avatar: String(u.avatar || ''), userId };
 }
 
 export function inviteUrl(gameId, code) {
@@ -400,7 +402,13 @@ export function createRoomLink(opts) {
     onMessage, onPeers, onStatus, onHostLeft, onPeerLeave,
   } = opts;
   const roomCode = normalizeRoomCode(code);
-  const me = { uid: profile.uid, name: profile.name, color: profile.color || 0, avatar: profile.avatar || '' };
+  const me = {
+    uid: profile.uid,
+    name: profile.name,
+    color: profile.color || 0,
+    avatar: profile.avatar || '',
+    userId: String(profile.userId || ''),
+  };
   const isHost = role === 'host';
   const peers = new Map();
   const selfPeer = { ...me, role, lastSeen: Date.now(), firstSeen: Date.now(), isHost };
@@ -424,8 +432,17 @@ export function createRoomLink(opts) {
         if (b.role === 'host' && a.role !== 'host') return 1;
         return (a.firstSeen || 0) - (b.firstSeen || 0);
       })
-      .map((p) => ({ uid: p.uid, name: p.name, color: p.color, avatar: p.avatar || '', role: p.role, isHost: p.role === 'host', isMe: p.uid === me.uid }));
-    const key = list.map((p) => `${p.uid}:${p.role}:${p.name}:${p.avatar || ''}`).join('|');
+      .map((p) => ({
+        uid: p.uid,
+        name: p.name,
+        color: p.color,
+        avatar: p.avatar || '',
+        userId: p.userId || '',
+        role: p.role,
+        isHost: p.role === 'host',
+        isMe: p.uid === me.uid,
+      }));
+    const key = list.map((p) => `${p.uid}:${p.role}:${p.name}:${p.avatar || ''}:${p.userId || ''}`).join('|');
     if (!force && key === lastPeersKey) return;
     lastPeersKey = key;
     if (typeof onPeers === 'function') {
@@ -454,13 +471,15 @@ export function createRoomLink(opts) {
       name: String(msg.me.name || '玩家').slice(0, 12),
       color: Number.isInteger(msg.me.color) ? msg.me.color : 0,
       avatar: String(msg.me.avatar || ''),
+      userId: String(msg.me.userId || ''),
       role: msg.role === 'host' ? 'host' : 'guest',
       lastSeen: now,
       firstSeen: prev ? prev.firstSeen : now,
     };
     peers.set(uid, next);
     if (!prev) emitPeers(true);
-    else if (prev.role !== next.role || prev.name !== next.name || (prev.avatar || '') !== (next.avatar || '')) emitPeers(true);
+    else if (prev.role !== next.role || prev.name !== next.name || (prev.avatar || '') !== (next.avatar || '')
+      || (prev.userId || '') !== (next.userId || '')) emitPeers(true);
     if (next.role === 'host' && hostStale) {
       hostStale = false;
       setStatus('connected');
@@ -485,7 +504,7 @@ export function createRoomLink(opts) {
 
   const baseMessage = (kind, extra = {}) => ({
     v: 1, kind, game: gameId, room: roomCode, from: me.uid, role,
-    me: { uid: me.uid, name: me.name, color: me.color, avatar: me.avatar || '' },
+    me: { uid: me.uid, name: me.name, color: me.color, avatar: me.avatar || '', userId: me.userId || '' },
     ts: Date.now(),
     ...extra,
   });
@@ -944,6 +963,7 @@ export function roomShellHtml({ code }) {
         <span class="room-mode-pill" id="room-mode-pill"></span>
       </div>
     </div>
+    <div class="room-social" id="room-social"></div>
     <div class="room-body" id="room-body"></div>`;
 }
 
