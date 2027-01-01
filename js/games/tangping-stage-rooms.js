@@ -362,27 +362,37 @@ export function mountMultiStage(opts) {
     }
     for (const room of state.rooms) {
       const geom = room.geom;
-      if (x < geom.left - 4 || x > geom.right + 4 || y > H) continue;
+      if (x < geom.left - 12 || x > geom.right + 12 || y > H + 12) continue;
+      // 点击吸附：先找最近的建造格，格子外再给 10px 容差。
+      // 以前严格判定 |dx|<=half 且 |dy|<=half，手稍微偏一点就整下点击落空，
+      // 表现就是「点了没反应，得再点一次」。
+      let best = null;
+      let bestD = Infinity;
       for (const slot of room.slots) {
-        const half = slotHalf(slot);
-        if (Math.abs(x - slot.x) <= half && Math.abs(y - slot.y) <= half) {
-          if (room.isAI) {
-            setActive(room.id);
-            toast('这间房是 AI 室友在守，你管不了他的塔', 'info', 1600);
-            return;
-          }
-          if (!room.alive) {
-            setActive(room.id);
-            toast(`${room.name}的床已经被拆了`, 'info', 1600);
-            return;
-          }
+        const grab = slotHalf(slot) + 10;
+        const dx = Math.abs(x - slot.x);
+        const dy = Math.abs(y - slot.y);
+        if (dx > grab || dy > grab) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; best = slot; }
+      }
+      if (best) {
+        if (room.isAI) {
           setActive(room.id);
-          const same = state.selected && state.selected.roomId === room.id && state.selected.slotId === slot.id;
-          state.selected = same ? null : { roomId: room.id, slotId: slot.id };
-          lastPanelSig = '';
-          updateDom();
+          toast('这间房是 AI 室友在守，你管不了他的塔', 'info', 1600);
           return;
         }
+        if (!room.alive) {
+          setActive(room.id);
+          toast(`${room.name}的床已经被拆了`, 'info', 1600);
+          return;
+        }
+        setActive(room.id);
+        const same = state.selected && state.selected.roomId === room.id && state.selected.slotId === best.id;
+        state.selected = same ? null : { roomId: room.id, slotId: best.id };
+        lastPanelSig = '';
+        updateDom();
+        return;
       }
       // 点房间空白处：切换当前房间
       setActive(room.id);
@@ -407,10 +417,18 @@ export function mountMultiStage(opts) {
     if (act === 'deselect') {
       state.selected = null;
     } else if (act === 'build-gun' || act === 'build-slow') {
-      if (!slot || slot.tower) return;
+      if (!slot) {
+        toast('先在房间里点一下要建造的空位，再选炮台', 'info', 1600);
+        return;
+      }
+      if (slot.tower) return;
       dispatchAction({ type: act, roomId: room.id, slotId: slot.id });
     } else if (act === 'upgrade-tower' || act === 'sell-tower') {
-      if (!slot || !slot.tower) return;
+      if (!slot) {
+        toast('先点一下那台炮台，再选升级/拆卸', 'info', 1600);
+        return;
+      }
+      if (!slot.tower) return;
       dispatchAction({ type: act, roomId: room.id, slotId: slot.id });
     } else if (act === 'upgrade-door' || act === 'rebuild-door') {
       dispatchAction({ type: act, roomId: room.id });
