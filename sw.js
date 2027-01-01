@@ -9,7 +9,7 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v45';
+const CACHE = 'campus-circle-v44';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
@@ -56,8 +56,6 @@ const SHELL = [
   './js/games/tangping-rooms-engine.js',
   './js/games/tangping-draw-rooms.js',
   './js/games/tangping-stage-rooms.js',
-  './js/games/tangping-hunt-engine.js',
-  './js/games/tangping-hunt-stage.js',
   './js/games/shell.js',
   './js/games/room.js',
   './js/games/lobby.js',
