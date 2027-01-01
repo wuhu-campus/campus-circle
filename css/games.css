@@ -2061,3 +2061,7 @@ html[data-mode="dark"] .ht-slot.is-built { color: #a5b4fc; }
   .rs-bubble { max-width: 84%; }
   .rs-msgs { max-height: 168px; }
 }
+
+.rs-live { font-style: normal; font-size: 9.5px; padding: 1px 6px; border-radius: 7px; background: var(--surface-3); color: var(--text-3); margin-left: 2px; }
+.rs-live.is-cloud { background: rgba(16, 185, 129, .12); color: #0f9d6a; }
+.rs-live.is-local { background: rgba(245, 158, 11, .14); color: #b26a00; }

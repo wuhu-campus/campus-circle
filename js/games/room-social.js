@@ -28,7 +28,7 @@ export function mountRoomSocial(opts) {
 
   host.innerHTML = `<div class="room-social card">
     <div class="room-social-head">
-      <span class="rs-title">${icon('users')}<span>房间成员</span><b id="rs-count">1</b><span>人</span></span>
+      <span class="rs-title">${icon('users')}<span>房间成员</span><b id="rs-count">1</b><span>人</span><em class="rs-live" id="rs-live">连接中…</em></span>
       <button class="btn btn-ghost btn-sm rs-chat-toggle" id="rs-chat-toggle" type="button">
         ${icon('chat')}<span id="rs-chat-label">房间聊天</span><em class="rs-unread" id="rs-unread" hidden>0</em>
       </button>
@@ -45,6 +45,7 @@ export function mountRoomSocial(opts) {
 
   const el = {
     count: host.querySelector('#rs-count'),
+    live: host.querySelector('#rs-live'),
     members: host.querySelector('#rs-members'),
     toggle: host.querySelector('#rs-chat-toggle'),
     label: host.querySelector('#rs-chat-label'),
@@ -84,6 +85,19 @@ export function mountRoomSocial(opts) {
         text: String(data.text || '').slice(0, 120),
         ts: Number(data.ts) || Date.now(),
       });
+    },
+    onStatus: (status) => {
+      if (destroyed || !el.live) return;
+      if (status === 'live') {
+        el.live.textContent = '云端实时';
+        el.live.className = 'rs-live is-cloud';
+      } else if (status === 'local') {
+        el.live.textContent = '本机同步';
+        el.live.className = 'rs-live is-local';
+      } else {
+        el.live.textContent = status === 'reconnecting' ? '重连中…' : '连接中…';
+        el.live.className = 'rs-live';
+      }
     },
   });
 
