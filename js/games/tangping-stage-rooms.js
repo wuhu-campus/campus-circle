@@ -7,14 +7,15 @@ import {
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
   towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
   doorUpgradeCost, bedUpgradeCost, doorRebuildCost, bossOf, slotHalf,
+  corridorInput, corridorWalkTo, CORRIDOR_TIME,
 } from './tangping-rooms-engine.js';
 import { drawMultiScene } from './tangping-draw-rooms.js';
 
 export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText = '' } = {}) {
   const bots = mode === 'bots';
   const note = noteText || (bots
-    ? '全场只有一只猎梦在砸房，你是 1 号床，AI 室友会自己建塔升级。点击自己房间的空位建造，别人的房间不能操作。'
-    : '2~4 人共用这台设备（同屏真人至多 2 位，其余位由 AI 室友补）：全场只有一只猎梦，它一间房一间房地砸。点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
+    ? '开局在走廊里花 30 秒找自己的房并上床（WASD 或点地板走位），躺下后床才产币；全场只有一只猎梦在砸房，你是 1 号床，AI 室友会自己建塔升级。点击自己房间的空位建造，别人的房间不能操作。'
+    : '2~4 人共用这台设备（同屏真人至多 2 位，其余位由 AI 室友补）：开局走廊 30 秒各自走到自己房门上床，谁先躺下谁先攒金币；全场只有一只猎梦，它一间房一间房地砸。点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
   return `<div class="tp-layout">
     <section class="card tp-main-card">
       <div class="tp-hud" id="tp-hud">
@@ -43,6 +44,7 @@ export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText =
       <section class="card tp-tip-card">
         <h3>${icon('sparkles')} 小提示</h3>
         <ul class="tp-tips">
+          <li>开局先在走廊里：30 秒内把小人走到自己房门上床（1 号位 WASD、2 号位方向键，也可以直接点地板），躺下之后床才开始吐金币。</li>
           <li>全场只有一只猎梦，它一间房一间房砸过去；炮台够得到的都能开火，隔壁房的火力也能帮上忙。</li>
           <li>开局 162 金币：先摆两座炮台，再把床升到 2 级让产币滚起来。</li>
           <li>点一下自己那一列的空位就能建造；点「X号房」可以切换正在看的房间。</li>
@@ -130,6 +132,17 @@ export function mountMultiStage(opts) {
   function buildPanelHtml() {
     const room = activeRoom();
     if (!room) return '';
+    if (state.phase === 'corridor') {
+      const s = room.sleeper;
+      const inBed = !!(s && s.inBed);
+      const mine = !room.isAI;
+      return `<div class="tp-build-main"><div class="tp-corridor-hint">
+        <b>${inBed ? '🛏️ 已经躺好了' : (mine ? `先找自己的门：${room.name}房` : `${room.name}房 · AI 室友正在往里走`)}</b>
+        <span>${inBed
+          ? '上床之后床就开始吐金币了；全员躺好猎梦就下楼，30 秒到点还没躺下的人会被自动塞进房里'
+          : (mine ? '走廊倒数 30 秒：WASD 走位（2 号位用方向键），也可以直接点地板走过去；走到自己那扇门再往里走一步就上床' : 'AI 室友会自己走到自己的房门口上床')}</span>
+      </div></div>`;
+    }
     const editable = canEditRoom(room);
     const dis = (cond) => (cond || !editable ? ' disabled' : '');
     const slot = selectedSlot();
@@ -273,8 +286,11 @@ export function mountMultiStage(opts) {
       }
     }
     if (el.phaseChip) {
-      if (state.phase === 'prep') {
-        el.phaseChip.textContent = `准备 ${Math.ceil(Math.max(0, state.prep))}s`;
+      if (state.phase === 'corridor') {
+        const me = state.rooms[state.activeRoom] || state.rooms[0];
+        const s = me && me.sleeper;
+        const lying = !!(s && s.inBed);
+        el.phaseChip.textContent = `走廊倒数 ${Math.ceil(Math.max(0, state.corridor))}s · ${lying ? `${me.name}房已上床` : `找到 ${me ? me.name : '自己'}房并上床`}`;
         el.phaseChip.className = 'tp-phase-chip prep';
       } else if (state.phase === 'wave') {
         const boss = bossOf(state);
@@ -332,6 +348,18 @@ export function mountMultiStage(opts) {
     const rect = canvas.getBoundingClientRect();
     const x = (e.clientX - rect.left) * (W / rect.width);
     const y = (e.clientY - rect.top) * (H / rect.height);
+    if (state.phase === 'corridor') {
+      // 走廊阶段：点地板就是「往那儿走」
+      const room = activeRoom();
+      if (!room) return;
+      if (room.isAI) {
+        toast('这是 AI 室友的房；点下面的名字条切到自己那间再走', 'info', 1800);
+        return;
+      }
+      if (room.sleeper && room.sleeper.inBed) return;
+      corridorWalkTo(state, room.id, x, Math.min(y, 282));
+      return;
+    }
     for (const room of state.rooms) {
       const geom = room.geom;
       if (x < geom.left - 4 || x > geom.right + 4 || y > H) continue;
@@ -411,6 +439,45 @@ export function mountMultiStage(opts) {
     }
   }
 
+  // 走廊走位：1 号位 WASD，2 号位方向键（同屏合玩一人一套键）
+  const held = { 0: new Set(), 1: new Set() };
+  function humanRooms() {
+    return state.rooms.filter((r) => !r.isAI);
+  }
+  function pushWalkDir(which) {
+    const room = humanRooms()[which];
+    if (!room) return;
+    const keys = held[which];
+    let dx = 0;
+    let dy = 0;
+    if (which === 0) {
+      if (keys.has('KeyA')) dx -= 1;
+      if (keys.has('KeyD')) dx += 1;
+      if (keys.has('KeyW')) dy -= 1;
+      if (keys.has('KeyS')) dy += 1;
+    } else {
+      if (keys.has('ArrowLeft')) dx -= 1;
+      if (keys.has('ArrowRight')) dx += 1;
+      if (keys.has('ArrowUp')) dy -= 1;
+      if (keys.has('ArrowDown')) dy += 1;
+    }
+    corridorInput(state, room.id, dx, dy);
+  }
+  function onWalkKey(e, down) {
+    if (state.phase !== 'corridor') return;
+    if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    const p1 = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+    const p2 = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    const which = p1.includes(e.code) ? 0 : (p2.includes(e.code) ? 1 : -1);
+    if (which < 0) return;
+    e.preventDefault();
+    if (down) held[which].add(e.code);
+    else held[which].delete(e.code);
+    pushWalkDir(which);
+  }
+  const onWalkDown = (e) => onWalkKey(e, true);
+  const onWalkUp = (e) => onWalkKey(e, false);
+
   if (canvas) canvas.addEventListener('click', onCanvasClick);
   if (el.bar) el.bar.addEventListener('click', onBarClick);
   if (el.build) el.build.addEventListener('click', onBuildClick);
@@ -419,6 +486,8 @@ export function mountMultiStage(opts) {
     if (showRestart && typeof onRestart === 'function') onRestart();
   });
   if (showPause) window.addEventListener('keydown', onKey);
+  window.addEventListener('keydown', onWalkDown);
+  window.addEventListener('keyup', onWalkUp);
 
   let warnedOver = false;
   function frame(ts) {
@@ -459,6 +528,8 @@ export function mountMultiStage(opts) {
       if (el.bar) el.bar.removeEventListener('click', onBarClick);
       if (el.build) el.build.removeEventListener('click', onBuildClick);
       if (showPause) window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onWalkDown);
+      window.removeEventListener('keyup', onWalkUp);
     },
   };
 }

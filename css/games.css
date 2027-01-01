@@ -2579,3 +2579,15 @@ html[data-mode="dark"] .ht-slot.is-built { color: #a5b4fc; }
   .oc-hint { width: 100%; max-width: none; text-align: right; }
 }
 
+/* 躺平发育 · 开局走廊：建造面板里的走位提示 */
+.tp-corridor-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+}
+.tp-corridor-hint b { font-size: 13px; color: #e2e8f0; }
+.tp-corridor-hint span { font-size: 12px; line-height: 1.55; color: #94a3b8; }

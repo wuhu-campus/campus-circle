@@ -1,6 +1,6 @@
 // 躺平发育 · 多人分房渲染
 // 单房（联机）仍走 tangping-draw.js 的经典场景，这里只负责 2~4 人同屏的分列宿舍。
-import { W, H, doorMaxHp, bedMaxHp, gunRange, slowRange } from './tangping-rooms-engine.js';
+import { W, H, doorMaxHp, bedMaxHp, gunRange, slowRange, CORRIDOR_FLOOR, CORRIDOR_TOP } from './tangping-rooms-engine.js';
 import { TP_SPRITES as S } from './tangping-draw.js';
 import { bossTier } from './tangping-boss.js';
 
@@ -146,12 +146,13 @@ function drawRoomBody(ctx, state, room) {
   const dTier = dRatio > 0.75 ? 0 : dRatio > 0.45 ? 1 : dRatio > 0.18 ? 2 : 3;
   const dSpr = room.doorHp > 0 ? doorSprite(dTier) : doorBrokenSprite();
   blitAt(ctx, dSpr, geom.doorX, geom.doorY - 4, dSpr.w * sd, dSpr.h * sd);
-  if (room.doorHp > 0) {
+  const corridor = state.phase === 'corridor';
+  if (room.doorHp > 0 && !corridor) {
     drawBar(ctx, geom.doorX - 52 * sd, geom.doorY + 13 * sd, 104 * sd, 6 * sd, dRatio, {
       low: dRatio <= 0.25, mid: dRatio <= 0.5,
     });
     label(ctx, `Lv.${room.doorLevel} 房门`, geom.doorX, geom.doorY + 26 * sd, '#fde68a', 10);
-  } else {
+  } else if (room.doorHp <= 0) {
     label(ctx, '门破了', geom.doorX, geom.doorY + 26 * sd, '#f87171', 10);
   }
 
@@ -161,6 +162,7 @@ function drawRoomBody(ctx, state, room) {
   drawEmojiBed(ctx, geom.bedX, geom.bedY + 2 * sb, geom.bedW, {
     time: t,
     sleeperSize: Math.max(16, geom.bedW * 0.2),
+    sleepers: corridor ? [] : undefined,
     coin: true,
     coinX: geom.bedX + geom.bedW * 0.34,
     coinY: geom.bedY - 26 * sb,
@@ -286,6 +288,187 @@ function drawRoomChip(ctx, state, room) {
   ctx.fillText(`${Math.floor(room.gold)}`, x + w - 6, y + 2);
 }
 
+// ---------- 开局走廊（30 秒找房上床） ----------
+function drawSleeper(ctx, room, s, t, isMine) {
+  const bob = Math.sin(t * 8 + (s.step || 0)) * (s.bump > 0 ? 1.2 : 2.2);
+  const x = s.x;
+  const y = s.y + bob;
+  // 影子
+  ctx.fillStyle = 'rgba(2,6,23,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 16, 11, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // 睡衣身体
+  ctx.fillStyle = room.color;
+  rrPath(ctx, x - 8, y - 2, 16, 18, 6);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(2,6,23,0.5)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  // 头
+  ctx.fillStyle = '#fde3c8';
+  ctx.beginPath();
+  ctx.arc(x, y - 10, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(2,6,23,0.45)';
+  ctx.stroke();
+  // 头发
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(x, y - 12, 7, Math.PI * 1.06, Math.PI * 1.94);
+  ctx.fill();
+  // 自己的小人：脚下光圈 + 门牌箭头
+  if (isMine) {
+    ctx.strokeStyle = 'rgba(96,165,250,0.85)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 17, 14, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+// ---------- 开局走廊（30 秒找房上床）：整张画布切成走廊 + 门 ----------
+export function drawCorridor(ctx, state) {
+  const t = state.time || 0;
+  const total = state.corridorTotal || 30;
+  const left = Math.max(0, state.corridor);
+  const ratio = Math.max(0, Math.min(1, left / total));
+  const ceilY = CORRIDOR_TOP;      // 天花板下沿
+  const wallY = CORRIDOR_FLOOR;    // 走廊尽头（门就开在这面墙上）
+
+  ctx.save();
+  // 走廊地
+  ctx.fillStyle = grad(ctx, 0, 0, 0, H, [[0, '#070d1a'], [1, '#0b1322']]);
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = grad(ctx, 0, ceilY, 0, wallY, [[0, '#16233a'], [0.6, '#111c30'], [1, '#0d1728']]);
+  ctx.fillRect(0, ceilY, W, wallY - ceilY);
+  // 地砖
+  ctx.strokeStyle = 'rgba(148,163,184,0.09)';
+  ctx.lineWidth = 1;
+  for (let x = 34; x < W; x += 54) {
+    ctx.beginPath();
+    ctx.moveTo(x, ceilY + 4);
+    ctx.lineTo(x, wallY - 2);
+    ctx.stroke();
+  }
+  for (let y = ceilY + 30; y < wallY; y += 30) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+  // 天花板 + 灯
+  ctx.fillStyle = 'rgba(8,13,24,0.96)';
+  ctx.fillRect(0, 0, W, ceilY);
+  for (let x = 74; x < W; x += 150) {
+    const glow = ctx.createRadialGradient(x, ceilY - 6, 6, x, ceilY - 6, 96);
+    glow.addColorStop(0, 'rgba(253,224,71,0.20)');
+    glow.addColorStop(1, 'rgba(253,224,71,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, ceilY - 6, 96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(253,224,71,0.75)';
+    rrPath(ctx, x - 18, ceilY - 8, 36, 5, 2.5);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(96,165,250,0.18)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, ceilY);
+  ctx.lineTo(W, ceilY);
+  ctx.stroke();
+
+  // 走廊尽头的墙 + 每间房的门
+  const doorDh = 46;
+  const doorDy = wallY - doorDh + 2;   // 门底压在地面线上
+  ctx.fillStyle = 'rgba(4,7,14,0.96)';
+  ctx.fillRect(0, wallY, W, H - wallY);
+  ctx.fillStyle = grad(ctx, 0, wallY, 0, H, [[0, '#0d1626'], [1, '#070c16']]);
+  ctx.fillRect(0, wallY + 2, W, H - wallY - 2);
+  ctx.strokeStyle = 'rgba(96,165,250,0.16)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, wallY + 1);
+  ctx.lineTo(W, wallY + 1);
+  ctx.stroke();
+
+  for (const room of state.rooms) {
+    const geom = room.geom;
+    const mine = !room.isAI;
+    const sleeping = room.sleeper && room.sleeper.inBed;
+    const dw = Math.max(78, Math.min(geom.doorW, 118));
+    const dx = geom.doorX - dw / 2;
+
+    // 门洞
+    ctx.fillStyle = 'rgba(2,6,23,0.88)';
+    rrPath(ctx, dx - 5, doorDy - 6, dw + 10, doorDh + 10, 6);
+    ctx.fill();
+    // 门板（自己的房：门缝里透出床灯）
+    ctx.fillStyle = mine ? '#25314a' : '#161f30';
+    rrPath(ctx, dx, doorDy, dw, doorDh, 5);
+    ctx.fill();
+    ctx.strokeStyle = mine ? room.color : 'rgba(148,163,184,0.32)';
+    ctx.lineWidth = mine ? 2.4 : 1.4;
+    ctx.stroke();
+    if (mine) {
+      const pulse = 0.3 + 0.3 * Math.sin(t * 3.2);
+      ctx.strokeStyle = `rgba(96,165,250,${(0.45 + pulse * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 3.4;
+      rrPath(ctx, dx - 7, doorDy - 8, dw + 14, doorDh + 14, 8);
+      ctx.stroke();
+      // 门缝里的暖光
+      ctx.fillStyle = `rgba(253,224,71,${(0.10 + pulse * 0.12).toFixed(2)})`;
+      rrPath(ctx, dx + 3, doorDy + doorDh - 6, dw - 6, 5, 2.5);
+      ctx.fill();
+    }
+    // 门楣上的房号牌
+    ctx.fillStyle = mine ? room.color : 'rgba(51,65,85,0.95)';
+    rrPath(ctx, geom.doorX - 25, doorDy - 18, 50, 15, 7);
+    ctx.fill();
+    label(ctx, `${room.name}房`, geom.doorX, doorDy - 10, mine ? '#0b1220' : '#cbd5e1', 10);
+    if (mine) {
+      label(ctx, '你的门', geom.doorX, doorDy + doorDh / 2 + 1, '#bfdbfe', 10);
+    } else {
+      label(ctx, 'AI', geom.doorX, doorDy + doorDh / 2 + 1, '#94a3b8', 10);
+    }
+    // 门后（房间里）的一行提示
+    label(ctx, sleeping ? '🌙 已经躺下了' : '🛏️ 床在里面', geom.doorX, Math.min(H - 16, doorDy + doorDh + 30),
+      sleeping ? '#86efac' : 'rgba(148,163,184,0.75)', 10);
+  }
+
+  // 走廊里的小人
+  for (const room of state.rooms) {
+    const s = room.sleeper;
+    if (!s || s.inBed) continue;
+    drawSleeper(ctx, room, s, t, !room.isAI);
+  }
+
+  // 顶部倒数
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const cx = W / 2;
+  ctx.fillStyle = 'rgba(2,6,23,0.8)';
+  rrPath(ctx, cx - 152, 42, 304, 40, 12);
+  ctx.fill();
+  ctx.strokeStyle = ratio < 0.3 ? 'rgba(248,113,113,0.7)' : 'rgba(96,165,250,0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.font = 'bold 19px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = ratio < 0.3 ? '#fca5a5' : '#f8fafc';
+  ctx.fillText(`走廊倒数 ${Math.ceil(left)}s`, cx, 56);
+  ctx.font = '11px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('WASD 或点地板 · 走到自己的门再往里一步', cx, 73);
+  ctx.fillStyle = 'rgba(148,163,184,0.25)';
+  rrPath(ctx, cx - 110, 78, 220, 3, 1.5);
+  ctx.fill();
+  ctx.fillStyle = ratio < 0.3 ? '#f87171' : '#60a5fa';
+  rrPath(ctx, cx - 110, 78, 220 * ratio, 3, 1.5);
+  ctx.fill();
+  ctx.restore();
+}
+
 // ---------- 主入口 ----------
 export function drawMultiScene(ctx, state) {
   const rooms = state.rooms || [];
@@ -313,9 +496,14 @@ export function drawMultiScene(ctx, state) {
     ctx.fill();
   }
 
-  for (const room of rooms) {
-    drawRoomBody(ctx, state, room);
-    drawSlotsOf(ctx, state, room);
+  if (state.phase === 'corridor') {
+    // 开局走廊：整张图就是走廊，房间在门后面还没亮起来
+    drawCorridor(ctx, state);
+  } else {
+    for (const room of rooms) {
+      drawRoomBody(ctx, state, room);
+      drawSlotsOf(ctx, state, room);
+    }
   }
 
   // 猎梦（全场只有这一只）
@@ -401,7 +589,9 @@ export function drawMultiScene(ctx, state) {
   }
   ctx.globalAlpha = 1;
 
-  for (const room of rooms) drawRoomChip(ctx, state, room);
+  if (state.phase !== 'corridor') {
+    for (const room of rooms) drawRoomChip(ctx, state, room);
+  }
 
   ctx.restore();
 }

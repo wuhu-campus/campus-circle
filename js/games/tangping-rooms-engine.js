@@ -9,6 +9,14 @@ export const H = 500;
 export const TOTAL_NIGHTS = 6;
 export const MAX_ROOMS = 4;
 
+// 开局走廊：30 秒内自己走到房门、上床；躺下之后床才开始产币
+export const CORRIDOR_TIME = 30;
+export const CORRIDOR_TOP = 118;      // 走廊天花板
+export const CORRIDOR_FLOOR = 284;    // 走廊地面（房门就在这条线上）
+export const CORRIDOR_Y = 194;        // 走廊中线（小人站在这里）
+export const CORRIDOR_SPEED = 108;    // 走位速度 px/s
+export const LIE_DELAY = 1.8;         // 全员上床后隔多久放猎梦
+
 // 单房（经典）布局常量
 export const DOOR_X = 400;
 export const DOOR_Y = 288;
@@ -218,6 +226,7 @@ export function newState(opts = {}) {
       color: p.color,
       isAI: p.ai,
       alive: true,
+      inBed: false,       // 走廊阶段自己走上床之前不产币、不能建造
       gold: startGold,
       doorLevel: 1,
       doorHp: doorMaxHp(1),
@@ -228,15 +237,29 @@ export function newState(opts = {}) {
       killed: 0,
       totalKills: 0,
       aiCd: 0.3 + i * 0.25,
+      sleeper: {
+        x: 46 + i * 30 + (i % 2 ? 8 : 0),
+        y: CORRIDOR_Y + (i % 2 ? 16 : 0),
+        inBed: false,
+        dir: { x: 0, y: 0 },
+        walkTo: null,
+        delay: p.ai ? 0.9 + i * 0.55 + Math.random() * 1.2 : 0,
+        step: 0,
+        bump: 0,
+      },
     };
   });
   return {
     mode: opts.mode || 'local',
-    phase: 'prep', // prep | wave | over
+    coop: !!opts.coop,
+    phase: 'corridor', // corridor | wave | over
     outcome: null, // win | lose
     night: 1,
     difficulty: diff,
-    prep: multi ? 8 : 4,
+    corridor: CORRIDOR_TIME,
+    corridorTotal: CORRIDOR_TIME,
+    allInBedFor: -1,   // 全员上床后开始倒数，用来提前放猎梦
+    prep: 0,
     rooms,
     ghosts: [],
     beams: [],
@@ -294,6 +317,119 @@ function spawnBoss(state, room, lane) {
 
 function nextAliveRoom(state) {
   return state.rooms.find((r) => r.alive) || null;
+}
+
+// ---------- 开局走廊：30 秒内自己走到房门上床 ----------
+
+/** 真人操作：按住方向键时给一个方向（dx/dy ∈ -1..1） */
+export function corridorInput(state, roomId, dx, dy) {
+  const room = state && state.rooms && state.rooms[roomId];
+  if (!room || !room.sleeper || room.sleeper.inBed || state.phase !== 'corridor') return false;
+  room.sleeper.dir = { x: Math.max(-1, Math.min(1, dx || 0)), y: Math.max(-1, Math.min(1, dy || 0)) };
+  room.sleeper.walkTo = null;
+  return true;
+}
+
+/** 点地图走位：朝点到的位置走过去 */
+export function corridorWalkTo(state, roomId, x, y) {
+  const room = state && state.rooms && state.rooms[roomId];
+  if (!room || !room.sleeper || room.sleeper.inBed || state.phase !== 'corridor') return false;
+  room.sleeper.walkTo = { x, y };
+  room.sleeper.dir = { x: 0, y: 0 };
+  return true;
+}
+
+export function corridorSleeper(state, roomId) {
+  const room = state && state.rooms && state.rooms[roomId];
+  return room && room.sleeper ? room.sleeper : null;
+}
+
+function lieDown(state, room) {
+  const s = room.sleeper;
+  if (!s || s.inBed) return;
+  s.inBed = true;
+  s.dir = { x: 0, y: 0 };
+  s.walkTo = null;
+  room.inBed = true;
+  addFloat(state, `${room.name} 上床了`, room.geom.doorX, room.geom.doorY - 34, room.color);
+}
+
+function moveSleeper(state, room, s, dt) {
+  if (!s || s.inBed || s.delay > 0) return;
+  const geom = room.geom;
+  let dx = 0;
+  let dy = 0;
+  if (room.isAI) {
+    // AI 室友自己找门：先横着走到自己门口，再往里走
+    const gap = geom.doorX - s.x;
+    if (Math.abs(gap) > 4) dx = Math.sign(gap);
+    else if (s.y < geom.doorY - 4) dy = 1;
+  } else {
+    dx = s.dir.x;
+    dy = s.dir.y;
+    if (!dx && !dy && s.walkTo) {
+      const tx = s.walkTo.x - s.x;
+      const ty = s.walkTo.y - s.y;
+      if (Math.hypot(tx, ty) <= 3) s.walkTo = null;
+      else { dx = tx; dy = ty; }
+    }
+  }
+  const len = Math.hypot(dx, dy);
+  if (!len) return;
+  const step = CORRIDOR_SPEED * dt * (s.bump > 0 ? 0.35 : 1);
+  s.x += (dx / len) * step;
+  s.y += (dy / len) * step;
+  s.step += dt * (s.bump > 0 ? 3 : 7);
+  s.x = Math.max(24, Math.min(W - 24, s.x));
+
+  const inOwnColumn = Math.abs(s.x - geom.doorX) <= geom.doorW / 2 + 3;
+  if (inOwnColumn && s.y >= geom.doorY - 6) {
+    lieDown(state, room);
+    return;
+  }
+  if (!inOwnColumn && s.y >= geom.doorY - 30) {
+    // 走错门：被别人的门板弹回走廊
+    if (s.bump <= 0) {
+      s.bump = 0.7;
+      addFloat(state, `${room.name}：这不是你的门`, s.x, geom.doorY - 46, '#fca5a5');
+    }
+    s.y = geom.doorY - 46;
+  }
+  if (s.bump > 0) s.bump = Math.max(0, s.bump - dt);
+  if (!inOwnColumn) s.y = Math.min(s.y, geom.doorY - 30);
+  s.y = Math.max(CORRIDOR_TOP + 24, Math.min(geom.doorY + 26, s.y));
+}
+
+function updateCorridor(state, dt, hooks) {
+  state.corridor = Math.max(0, state.corridor - dt);
+  for (const room of state.rooms) {
+    const s = room.sleeper;
+    if (!s) continue;
+    if (s.delay > 0) s.delay = Math.max(0, s.delay - dt);
+    moveSleeper(state, room, s, dt);
+  }
+  const pending = state.rooms.filter((r) => r.sleeper && !r.sleeper.inBed).length;
+  if (!pending) {
+    // 全员都躺好了：不用等到 30 秒，隔一下就把猎梦放出来
+    if (state.allInBedFor < 0) state.allInBedFor = 0;
+    state.allInBedFor += dt;
+    if (state.allInBedFor >= LIE_DELAY) startFirstWave(state, hooks);
+    return;
+  }
+  if (state.corridor <= 0) {
+    // 到点还没上床的一律自动躺下，猎梦准时下楼
+    for (const room of state.rooms) lieDown(state, room);
+    startFirstWave(state, hooks);
+  }
+}
+
+function startFirstWave(state, hooks) {
+  const first = nextAliveRoom(state);
+  if (!first) {
+    endGame(state, 'lose', hooks);
+    return;
+  }
+  spawnBoss(state, first, null);
 }
 
 function endGame(state, outcome, hooks) {
@@ -550,16 +686,8 @@ function updateTowers(state, dt, hooks) {
 }
 
 function updateFight(state, dt, hooks) {
-  if (state.phase === 'prep') {
-    state.prep -= dt;
-    if (state.prep <= 0) {
-      const first = nextAliveRoom(state);
-      if (!first) {
-        endGame(state, 'lose', hooks);
-        return;
-      }
-      spawnBoss(state, first, null);
-    }
+  if (state.phase === 'corridor') {
+    updateCorridor(state, dt, hooks);
     return;
   }
   if (state.phase !== 'wave') return;
@@ -574,7 +702,7 @@ export function updateTangping(state, dt, hooks = {}) {
   state.time += dt;
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
   for (const room of state.rooms) {
-    if (!room.alive) continue;
+    if (!room.alive || !room.inBed) continue;
     room.gold += bedIncome(room.bedLevel) * dt;
     if (room.isAI && room.aiCd > 0) room.aiCd -= dt;
   }
@@ -606,6 +734,7 @@ export function applyTangpingAction(state, action) {
   if (!room) return { ok: false, message: '房间不存在' };
   const pre = roomPrefix(state, room);
   if (!room.alive) return { ok: false, message: `${room.name}的床已经被拆了` };
+  if (!room.inBed) return { ok: false, message: '先走到自己房门上床，躺下才能建造' };
   const slotId = Number(action.slotId);
   const selected = room.slots.find((s) => s.id === slotId) || null;
 
@@ -765,6 +894,8 @@ export function runTangpingAi(state) {
 
 export function rulesHtml() {
   return `<ul class="rules-list">
+    <li><b>开局走廊 30 秒：</b>开局所有人都在走廊里，30 秒内用 WASD（2 号位用方向键）或直接点地板，把自己的小人走到自己房门再往里走一步就算上床；走错别人的门会被门板弹回走廊。到 30 秒还没躺下的人会被自动塞进房里。</li>
+    <li><b>躺下才产币：</b>上床之后床才开始吐金币，也就是说谁先找到自己的房、谁就多攒几十块——抢在别人前面躺好是实打实的优势。</li>
     <li><b>唯一的猎梦：</b>不管几间房，全场只有一只猎梦。它一间房一间房地砸门、啃床，谁的床被拆谁就出局；所有床都被拆才算失败。</li>
     <li><b>掉血就跑：</b>猎梦的血被打到 18% 就爬回顶部裂隙回血，回满之后更厚更凶地再下来一轮，轮次没有上限——不会再「撑过 6 夜」就结束。</li>
     <li><b>怎么赢：</b>把它打死才算全队胜利。它撤退的路上还能继续打，火力够猛就能在它爬到裂隙前把最后一截血打光。</li>
