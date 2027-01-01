@@ -60,6 +60,14 @@ export function openComposer(opts = {}) {
         <label for="comp-content" id="comp-content-label">正文</label>
         <textarea id="comp-content" name="content" rows="6" maxlength="8000" placeholder="分享你的校园新鲜事、经验或心情…"></textarea>
       </div>
+      <div class="field comp-price-field" id="comp-price-field">
+        <label for="comp-price">付费解锁 <span class="label-hint">选填，留空或 0 为免费；1~200 积分</span></label>
+        <div class="comp-price-row">
+          <input id="comp-price" name="pointsPrice" type="number" min="0" max="200" step="1" value="0" inputmode="numeric">
+          <span class="comp-price-unit">积分</span>
+          <span class="comp-price-tip" id="comp-price-tip">免费发布</span>
+        </div>
+      </div>
       <div class="field comp-lib-field" id="comp-lib-mode-field" hidden>
         <label>编辑方式</label>
         <div class="lib-mode-switch" role="group" aria-label="文件库编辑方式">
@@ -113,6 +121,9 @@ export function openComposer(opts = {}) {
   const fileLabelText = overlay.querySelector('#comp-file-label-text');
   const uploadLabel = overlay.querySelector('#comp-upload-label');
   const uploadHint = overlay.querySelector('#comp-upload-hint');
+  const priceField = overlay.querySelector('#comp-price-field');
+  const priceInput = overlay.querySelector('#comp-price');
+  const priceTip = overlay.querySelector('#comp-price-tip');
 
   let images = [];
   let attachment = null;
@@ -140,6 +151,7 @@ export function openComposer(opts = {}) {
     });
     modeField.hidden = !isFile;
     coverField.hidden = !isFile;
+    if (priceField) priceField.hidden = isFile;
     if (isFile) {
       contentLabel.innerHTML = '正文说明 <span class="label-hint">选填，可补充资料用途或使用说明</span>';
       contentEl.rows = 4;
@@ -254,6 +266,14 @@ export function openComposer(opts = {}) {
       applyKind(btn.dataset.kind);
     });
   });
+
+  if (priceInput && priceTip) {
+    priceInput.addEventListener('input', () => {
+      const n = Math.max(0, Math.min(200, parseInt(priceInput.value, 10) || 0));
+      priceTip.textContent = n > 0 ? `付费帖：解锁需 ${n} 积分解锁，收益归你` : '免费发布';
+      priceTip.classList.toggle('is-paid', n > 0);
+    });
+  }
 
   overlay.querySelectorAll('.lib-mode-opt').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -387,6 +407,9 @@ export function openComposer(opts = {}) {
       content,
       categoryId,
       tags,
+      pointsPrice: kind === 'post' && priceInput
+        ? Math.max(0, Math.min(200, parseInt(priceInput.value, 10) || 0))
+        : 0,
       images: kind === 'file' ? [] : images.map((x) => x.url),
       attachment: kind === 'file' ? (files[0] || null) : attachment,
     };
@@ -536,6 +559,18 @@ export async function renderDetail(ctxArg, id) {
     </section>` : '';
 
   const contentHtml = post.content ? `<div class="detail-content">${richText(post.content)}</div>` : '';
+  const locked = post.locked === true;
+  const price = Number(post.pointsPrice) || 0;
+  const paywallHtml = locked ? `<div class="paywall">
+      <div class="paywall-ico">🔒</div>
+      <h3>这是一篇付费内容</h3>
+      <p class="paywall-price"><b>${price}</b> 积分 <span>解锁后可永久查看全文${isFile ? '并下载全部文件' : ''}</span></p>
+      <p class="paywall-meta">解锁积分全部转给作者${author.nickname ? ' · ' + escapeHtml(author.nickname) : ''}</p>
+      ${post.canUnlock
+        ? `<button type="button" class="btn btn-primary paywall-btn" id="detail-unlock">${icon('key') || '🔑'}<span>支付 ${price} 积分解锁</span></button>`
+        : `<button type="button" class="btn btn-primary paywall-btn" disabled id="detail-unlock">${icon('lock')}<span>积分不足，还差 ${Number(post.balanceShort) || price} 积分</span></button>`}
+      <a class="btn btn-ghost btn-sm paywall-recharge" href="#/wallet">去充值积分</a>
+    </div>` : '';
 
   const html = `<div class="detail-page">
     <div class="detail-top">
@@ -560,10 +595,12 @@ export async function renderDetail(ctxArg, id) {
         <span class="post-head-tags">${kindBadgeHtml(post.kind)}${categoryChip(post.category)}</span>
       </div>
       <h1 class="detail-title">${escapeHtml(post.title)}</h1>
-      ${libraryHtml}
-      ${contentHtml}
-      ${isFile ? '' : imagesHtml}
-      ${attachmentHtml}
+      ${locked ? paywallHtml : ''}
+      ${isFile && !locked ? libraryHtml : ''}
+      ${locked ? '' : contentHtml}
+      ${isFile || locked ? '' : imagesHtml}
+      ${locked ? '' : attachmentHtml}
+      ${!locked && price > 0 ? `<div class="paid-badge">${icon('lock')} 付费内容 · ${price} 积分 · 已解锁</div>` : ''}
       ${tagsHtml(post.tags)}
       <div class="detail-actions">
         <button class="detail-act like-btn ${post.liked ? 'active' : ''}" data-like="${escapeHtml(post.id)}">
@@ -593,6 +630,26 @@ export async function renderDetail(ctxArg, id) {
   return {
     html,
     mount(page) {
+      const unlockBtn = page.querySelector('#detail-unlock');
+      if (unlockBtn && !unlockBtn.disabled) {
+        unlockBtn.addEventListener('click', async () => {
+          if (unlockBtn.dataset.busy === '1') return;
+          unlockBtn.dataset.busy = '1';
+          const raw = unlockBtn.innerHTML;
+          unlockBtn.innerHTML = '<span class="spinner light"></span><span>支付中…</span>';
+          try {
+            const res = await api('/api/posts/' + post.id + '/unlock', { method: 'POST' });
+            toast(res.spent ? '已支付 ' + res.spent + ' 积分，内容已解锁' : '内容已解锁', 'success', 2600);
+            ctx.refreshMe();
+            ctx.navigate('#/post/' + post.id);
+          } catch (err) {
+            unlockBtn.innerHTML = raw;
+            unlockBtn.dataset.busy = '';
+            toast(err.message || '解锁失败，请稍后重试', 'error');
+          }
+        });
+      }
+
       const likeBtn = page.querySelector('[data-like]');
       if (likeBtn) {
         likeBtn.addEventListener('click', async () => {

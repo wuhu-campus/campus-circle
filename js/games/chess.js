@@ -227,47 +227,114 @@ export function moveNotation(piece, from, to) {
   return `${name}${ff}${dir}${tf}`;
 }
 
-const PIECE_VALUE = { k: 10000, r: 900, c: 450, n: 400, b: 200, a: 200, p: 100 };
+const PIECE_VALUE = { k: 12000, r: 900, c: 450, n: 400, b: 200, a: 200, p: 100 };
+const MATE_SCORE = 90000;
 
-// 简单象棋 AI：优先吃高价值子、将军、避免落子被白吃，带少量随机扰动
-export function chooseChessAiMove(board, side = BLACK) {
-  const foe = other(side);
-  const moves = [];
+// 三档人机难度：简单=只看一步偶尔走漏，普通=算你的应手，困难=三层搜索 + 护子争先
+export const CHESS_DIFFICULTIES = [
+  { id: 'easy', label: '简单', depth: 1, noise: 160, window: 120, delay: 320, note: '只看眼前一步，偶尔会白送子' },
+  { id: 'normal', label: '普通', depth: 2, noise: 20, window: 18, delay: 380, note: '会算你的应手，能抓漏、会护子' },
+  { id: 'hard', label: '困难', depth: 3, noise: 0, window: 0, delay: 420, note: '三层搜索，会抢先手、设陷阱、保子争先' },
+];
+
+export function findChessDifficulty(id) {
+  return CHESS_DIFFICULTIES.find((d) => d.id === id) || CHESS_DIFFICULTIES[1];
+}
+
+// 位置分：越靠近对方九宫、越靠中路越有价值（side 用本方视角换算“前进格数”）
+function positionalBonus(piece, x, y) {
+  const adv = piece.side === RED ? ROWS - 1 - y : y;
+  const center = Math.abs(x - 4);
+  switch (piece.type) {
+    case 'p': {
+      let s = adv * 5;
+      if (adv >= 5) s += (adv - 4) * 9 + (center <= 1 ? 14 : center === 2 ? 5 : 0);
+      return s;
+    }
+    case 'n': return 24 - center * 6 + Math.min(adv, 7) * 3;
+    case 'c': return 16 - center * 5 + Math.min(adv, 6) * 2;
+    case 'r': return 12 - center * 2 + Math.min(adv, 6) * 2;
+    case 'b': return adv <= 2 ? 14 : -10;
+    case 'a': return adv <= 2 ? 12 : -8;
+    case 'k': return adv <= 1 ? 10 : -14;
+    default: return 0;
+  }
+}
+
+function evaluateBoard(board, side) {
+  let score = 0;
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const piece = board[y][x];
+      if (!piece) continue;
+      const value = PIECE_VALUE[piece.type] + positionalBonus(piece, x, y);
+      score += piece.side === side ? value : -value;
+    }
+  }
+  return score;
+}
+
+// 生成一方所有合法着法，吃子按子力从大到小排前面（提高剪枝效率）
+function generateMoves(board, side) {
+  const list = [];
   for (let y = 0; y < ROWS; y++) {
     for (let x = 0; x < COLS; x++) {
       const piece = board[y][x];
       if (!piece || piece.side !== side) continue;
       for (const mv of legalMovesFrom(board, x, y)) {
         const target = board[mv.y][mv.x];
-        let score = 0;
-        if (target) {
-          score += PIECE_VALUE[target.type] * 10;
-          if (target.type === 'k') score += 100000;
-        }
-        const next = cloneBoard(board);
-        next[mv.y][mv.x] = next[y][x];
-        next[y][x] = null;
-        const moved = next[mv.y][mv.x];
-        if (isInCheck(next, foe)) score += 80;
-        if (moved.type !== 'k' && isSquareAttacked(next, mv.x, mv.y, foe)) {
-          score -= PIECE_VALUE[moved.type] * 4.5;
-        }
-        if (moved.type === 'p') {
-          const crossed = side === RED ? mv.y <= 4 : mv.y >= 5;
-          if (crossed) score += 30;
-        }
-        if (moved.type === 'n' || moved.type === 'c' || moved.type === 'r') {
-          const centerDist = Math.abs(mv.x - 4) + Math.abs(mv.y - 4.5);
-          score += Math.max(0, 5 - centerDist) * 2;
-        }
-        score += Math.random() * 8;
-        moves.push({ from: { x, y }, to: mv, score });
+        list.push({ from: { x, y }, to: { x: mv.x, y: mv.y }, cap: target ? target.type : null });
       }
     }
   }
+  list.sort((a, b) => (b.cap ? PIECE_VALUE[b.cap] : 0) - (a.cap ? PIECE_VALUE[a.cap] : 0));
+  return list;
+}
+
+// 负极大值搜索（alpha-beta），原地走子/回退，避免大量克隆棋盘
+function negamax(board, side, depth, alpha, beta) {
+  if (depth <= 0) return evaluateBoard(board, side);
+  const moves = generateMoves(board, side);
+  if (!moves.length) return -(MATE_SCORE - (4 - depth));
+  let best = -Infinity;
+  for (const mv of moves) {
+    const moving = board[mv.from.y][mv.from.x];
+    const captured = board[mv.to.y][mv.to.x];
+    board[mv.to.y][mv.to.x] = moving;
+    board[mv.from.y][mv.from.x] = null;
+    const value = -negamax(board, other(side), depth - 1, -beta, -alpha);
+    board[mv.from.y][mv.from.x] = moving;
+    board[mv.to.y][mv.to.x] = captured;
+    if (value > best) best = value;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+export function chooseChessAiMove(board, side = BLACK, difficulty = 'normal') {
+  const cfg = findChessDifficulty(difficulty);
+  const work = cloneBoard(board);
+  const moves = generateMoves(work, side);
   if (!moves.length) return null;
-  moves.sort((a, b) => b.score - a.score);
-  return { from: moves[0].from, to: { x: moves[0].to.x, y: moves[0].to.y } };
+  const scored = [];
+  for (const mv of moves) {
+    const moving = work[mv.from.y][mv.from.x];
+    const captured = work[mv.to.y][mv.to.x];
+    work[mv.to.y][mv.to.x] = moving;
+    work[mv.from.y][mv.from.x] = null;
+    let value = -negamax(work, other(side), Math.max(0, cfg.depth - 1), -Infinity, Infinity);
+    work[mv.from.y][mv.from.x] = moving;
+    work[mv.to.y][mv.to.x] = captured;
+    value += Math.random() * cfg.noise;
+    scored.push({ from: mv.from, to: mv.to, score: value });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  // 只在「与最优解分数相差不超过 window」的着法里随机挑，避免低难度瞎走丢子
+  const best = scored[0].score;
+  const pool = scored.filter((m) => m.score >= best - cfg.window);
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  return { from: { ...pick.from }, to: { ...pick.to } };
 }
 
 function newState() {
@@ -275,6 +342,7 @@ function newState() {
     board: createInitialBoard(),
     turn: RED,
     mode: 'pvp',
+    difficulty: 'normal',
     aiTimer: null,
     aiThinking: false,
     selected: null,
@@ -287,6 +355,57 @@ function newState() {
     winner: null,
     reason: '',
   };
+}
+
+// 棋盘线：9 条竖线 + 10 条横线 + 楚河汉界断线 + 双方九宫斜线 + 外框双线 + 兵炮位标记
+// 坐标系 0..9 × 0..10，每格 1 单位，交叉点落在格心 (x+0.5, y+0.5)
+export function boardGridSvg() {
+  const pt = (i) => i + 0.5;
+  const svg = [];
+  for (let y = 0; y < ROWS; y++) {
+    svg.push(`<line x1="0.5" y1="${pt(y)}" x2="8.5" y2="${pt(y)}"/>`);
+  }
+  for (let x = 0; x < COLS; x++) {
+    if (x === 0 || x === COLS - 1) {
+      svg.push(`<line x1="${pt(x)}" y1="0.5" x2="${pt(x)}" y2="9.5"/>`);
+    } else {
+      svg.push(`<line x1="${pt(x)}" y1="0.5" x2="${pt(x)}" y2="4.5"/>`);
+      svg.push(`<line x1="${pt(x)}" y1="5.5" x2="${pt(x)}" y2="9.5"/>`);
+    }
+  }
+  // 九宫斜线（黑方 0~2 行、红方 7~9 行，列 3~5）
+  for (const top of [0, 7]) {
+    const y1 = pt(top);
+    const y2 = pt(top + 2);
+    svg.push(`<line x1="3.5" y1="${y1}" x2="5.5" y2="${y2}"/>`);
+    svg.push(`<line x1="5.5" y1="${y1}" x2="3.5" y2="${y2}"/>`);
+  }
+  // 外框（在棋线外侧再勾一圈，传统棋盘的“双线边”）
+  svg.push('<rect x="0.16" y="0.16" width="8.68" height="9.68"/>');
+
+  // 兵/卒与炮位的十字标记
+  const marks = [];
+  const addMark = (x, y) => {
+    const px = pt(x);
+    const py = pt(y);
+    const gap = 0.45;
+    const len = 0.1;
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        if (x === 0 && sx === -1) continue;
+        if (x === COLS - 1 && sx === 1) continue;
+        const cx = px + sx * gap;
+        const cy = py + sy * gap;
+        marks.push(`<path d="M${cx + sx * len} ${cy}H${cx}V${cy + sy * len}"/>`);
+      }
+    }
+  };
+  for (const x of [0, 2, 4, 6, 8]) { addMark(x, 3); addMark(x, 6); }
+  for (const x of [1, 7]) { addMark(x, 2); addMark(x, 7); }
+  return `<svg class="xq-grid" viewBox="0 0 9 10" preserveAspectRatio="none" aria-hidden="true" fill="none">
+      <g stroke="currentColor" stroke-width="0.034" stroke-linecap="square">${svg.join('')}</g>
+      <g stroke="currentColor" stroke-width="0.028" stroke-linecap="square" opacity="0.72">${marks.join('')}</g>
+    </svg>`;
 }
 
 export function boardHtml(state) {
@@ -343,14 +462,18 @@ export function rulesHtml() {
       <li><b>九宫限制：</b>帅/将和仕/士只能在九宫内活动；将帅不能在同一直线上直接照面。</li>
       <li><b>胜负判定：</b>被将军且无法解将即「将死」判负；无子可动即「困毙」同样判负。</li>
       <li><b>本机双人：</b>同一台设备上红黑双方轮流走棋，支持悔棋与棋谱记录。</li>
-      <li><b>人机对战：</b>你执红棋先行，AI 执黑棋。AI 会优先吃子、将军并避免白送棋子，属于「简单人机」难度。</li>
+      <li><b>人机对战：</b>你执红棋先行，AI 执黑棋，可在「简单 / 普通 / 困难」三档随时切换。简单只看一步、偶尔走漏；普通会算你的应手、抓漏护子；困难做三层搜索，会抢先手、设陷阱。切换难度不会打断当前对局。</li>
     </ul>`;
 }
 
 export function render() {
   const state = newState();
+  try {
+    const savedDiff = localStorage.getItem('cc_chess_diff');
+    if (savedDiff && CHESS_DIFFICULTIES.some((d) => d.id === savedDiff)) state.difficulty = savedDiff;
+  } catch (e) { /* 忽略隐私模式下的存储异常 */ }
   const html = `<div class="games-page xq-page">
-    ${gamesTop('中国象棋', '红先黑后 · 完整走法校验 · 双人 / 简单人机', '可玩')}
+    ${gamesTop('中国象棋', '红先黑后 · 完整走法校验 · 双人 / 三档人机', '可玩')}
     <div class="xq-layout">
       <section class="card xq-board-card">
         <div class="gm-toolbar">
@@ -359,6 +482,13 @@ export function render() {
             <button class="gm-mode xq-mode" data-mode="ai" type="button">${icon('bot')}<span>人机</span></button>
           </div>
           <span class="xq-mode-hint" id="xq-mode-hint"></span>
+        </div>
+        <div class="xq-diff-row" id="xq-diff-row" hidden>
+          <span class="xq-diff-label">${icon('settings')} AI 难度</span>
+          <div class="gm-modes xq-diffs" role="group" aria-label="AI 难度">
+            ${CHESS_DIFFICULTIES.map((d) => `<button class="gm-mode xq-diff" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}
+          </div>
+          <span class="xq-diff-note" id="xq-diff-note"></span>
         </div>
         <div class="xq-status-bar">
           <div class="xq-status-main">
@@ -407,6 +537,10 @@ export function render() {
       const modeBtns = Array.from(page.querySelectorAll('.xq-mode'));
       const modeHintEl = page.querySelector('#xq-mode-hint');
       const modeNoteEl = page.querySelector('#xq-mode-note');
+      const diffRow = page.querySelector('#xq-diff-row');
+      const diffNoteEl = page.querySelector('#xq-diff-note');
+      const diffBtns = Array.from(page.querySelectorAll('.xq-diff'));
+      const gridSvg = boardGridSvg();
 
       function cancelAi() {
         if (state.aiTimer) {
@@ -421,6 +555,7 @@ export function render() {
         cancelAi();
         state.aiThinking = true;
         render();
+        const cfg = findChessDifficulty(state.difficulty);
         state.aiTimer = setTimeout(() => {
           state.aiTimer = null;
           state.aiThinking = false;
@@ -428,13 +563,13 @@ export function render() {
             render();
             return;
           }
-          const move = chooseChessAiMove(state.board, BLACK);
+          const move = chooseChessAiMove(state.board, BLACK, state.difficulty);
           if (!move) {
             render();
             return;
           }
           applyMove(move.from, move.to);
-        }, 360);
+        }, cfg.delay);
       }
 
       function renderLog() {
@@ -449,7 +584,7 @@ export function render() {
       }
 
       function render() {
-        boardEl.innerHTML = boardHtml(state);
+        boardEl.innerHTML = gridSvg + boardHtml(state);
         statusEl.textContent = statusText(state);
         statusEl.classList.toggle('check', !state.over && state.checkSide === state.turn);
         statusEl.classList.toggle('over', state.over);
@@ -457,10 +592,15 @@ export function render() {
         countEl.textContent = `当前：${sideName(state.turn)}`;
         undoBtn.disabled = state.past.length === 0;
         modeBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === state.mode));
-        if (modeHintEl) modeHintEl.textContent = state.mode === 'ai' ? '你执红棋 · AI 执黑棋' : '同一设备轮流走棋';
+        const cfg = findChessDifficulty(state.difficulty);
+        const isAi = state.mode === 'ai';
+        if (diffRow) diffRow.hidden = !isAi;
+        diffBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.diff === state.difficulty));
+        if (diffNoteEl) diffNoteEl.textContent = cfg.note;
+        if (modeHintEl) modeHintEl.textContent = isAi ? `你执红棋 · AI 执黑棋 · ${cfg.label}` : '同一设备轮流走棋';
         if (modeNoteEl) {
-          modeNoteEl.innerHTML = state.mode === 'ai'
-            ? `${icon('info')} 人机模式：你执红棋先行，AI 执黑棋；悔棋一次会回退到你的回合。`
+          modeNoteEl.innerHTML = isAi
+            ? `${icon('info')} 人机模式：你执红棋先行，AI 执黑棋（当前${cfg.label}：${cfg.note}）；悔棋一次会回退到你的回合。`
             : `${icon('info')} 双人模式：同一台设备红黑双方轮流走棋。点击棋子会显示所有合法落点，绿点表示可走、红圈表示可吃子。`;
         }
         renderLog();
@@ -592,8 +732,10 @@ export function render() {
       function restart() {
         cancelAi();
         const mode = state.mode;
+        const difficulty = state.difficulty;
         Object.assign(state, newState());
         state.mode = mode;
+        state.difficulty = difficulty;
         render();
         toast('棋盘已重置，红方先行', 'success', 1600);
       }
@@ -607,7 +749,7 @@ export function render() {
         state.legalMoves = [];
         render();
         if (next === 'ai' && !state.over && state.turn === BLACK) scheduleAi();
-        toast(next === 'ai' ? '已切换为人机模式：你执红棋先行，AI 执黑棋' : '已切换为双人模式', 'info', 2000);
+        toast(next === 'ai' ? `已切换为人机模式：你执红棋先行，AI 执黑棋（${findChessDifficulty(state.difficulty).label}难度）` : '已切换为双人模式', 'info', 2000);
       }
 
       function onModeClick(e) {
@@ -616,10 +758,30 @@ export function render() {
         setMode(btn.dataset.mode);
       }
 
+      function setDifficulty(id) {
+        const cfg = findChessDifficulty(id);
+        if (cfg.id === state.difficulty) return;
+        state.difficulty = cfg.id;
+        try { localStorage.setItem('cc_chess_diff', cfg.id); } catch (e) { /* 忽略 */ }
+        if (state.mode === 'ai' && !state.over && state.turn === BLACK) {
+          scheduleAi();
+        } else {
+          render();
+        }
+        toast(`AI 难度已切换为「${cfg.label}」：${cfg.note}`, 'info', 2000);
+      }
+
+      function onDiffClick(e) {
+        const btn = e.target.closest('.xq-diff');
+        if (!btn) return;
+        setDifficulty(btn.dataset.diff);
+      }
+
       boardEl.addEventListener('click', onBoardClick);
       undoBtn.addEventListener('click', undo);
       restartBtn.addEventListener('click', restart);
       modeBtns.forEach((btn) => btn.addEventListener('click', onModeClick));
+      diffBtns.forEach((btn) => btn.addEventListener('click', onDiffClick));
 
       render();
     },

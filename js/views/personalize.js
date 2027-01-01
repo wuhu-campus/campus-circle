@@ -1,7 +1,7 @@
 // 装扮中心：主题配色、深浅模式、头像框、主页封面、个性称号、聊天气泡、氛围装饰
 
 import {
-  icon, escapeHtml, avatarHtml, toast,
+  icon, escapeHtml, avatarHtml, toast, confirmDialog,
   normalizePrefs, DEFAULT_PREFS, PREF_THEMES, PREF_FRAMES, PREF_BANNERS, PREF_BUBBLES, PREF_EFFECTS, TITLE_PRESETS,
   applyPrefs, bannerClass, bubbleClass, titleBadgeHtml,
 } from '../ui.js';
@@ -46,6 +46,29 @@ export async function renderPersonalize(ctxArg) {
   let draft = Object.assign({}, saved);
   let saving = false;
   const peer = { nickname: '同班同学', color: 4 };
+
+  // 付费装饰：从钱包拉「已购清单 + 价格目录」，未购买的选项加锁并可原地购买
+  let wallet = { owned: [], unlimited: false };
+  let catalog = [];
+  try {
+    const pts = await api('/api/points', { silent: true });
+    wallet = pts.wallet || wallet;
+    catalog = pts.decorations || [];
+  } catch (_) { /* 钱包不可用时按免费处理 */ }
+
+  const decOf = (group, id) => catalog.find((d) => d.key === group + ':' + id) || null;
+  const isLocked = (group, id) => {
+    const d = decOf(group, id);
+    if (!d) return false;
+    if (wallet.unlimited) return false;
+    return !(wallet.owned || []).includes(d.key);
+  };
+  const lockTagHtml = (group, id) => {
+    const d = decOf(group, id);
+    if (!d) return '';
+    if (!isLocked(group, id)) return wallet.unlimited ? '' : `<span class="pz-owned-tag">已购</span>`;
+    return `<span class="pz-price-tag">✦ ${d.points}</span><span class="pz-lock">${icon('lock')}</span>`;
+  };
 
   const cleanDraft = () => normalizePrefs(draft);
   const isDirty = () => JSON.stringify(cleanDraft()) !== JSON.stringify(saved);
@@ -92,9 +115,10 @@ export async function renderPersonalize(ctxArg) {
         <div class="pz-frame-grid">
           ${PREF_FRAMES.map((f) => {
             const fu = Object.assign({}, pu, { prefs: Object.assign({}, draft, { frame: f.id }) });
-            return `<button type="button" class="pz-frame-tile ${draft.frame === f.id ? 'active' : ''}" data-group="frame" data-value="${f.id}" aria-pressed="${draft.frame === f.id}">
+            return `<button type="button" class="pz-frame-tile ${draft.frame === f.id ? 'active' : ''} ${isLocked('frame', f.id) ? 'locked' : ''}" data-group="frame" data-value="${f.id}" aria-pressed="${draft.frame === f.id}">
               <span class="pz-frame-avatar">${avatarHtml(fu, 'md')}</span>
               <span class="pz-tile-name">${escapeHtml(f.name)}</span>
+              ${lockTagHtml('frame', f.id)}
               <span class="pz-check">${icon('check')}</span>
             </button>`;
           }).join('')}
@@ -106,9 +130,10 @@ export async function renderPersonalize(ctxArg) {
           <div class="pz-sec-title"><span class="pz-sec-ico">${icon('image')}</span><div><h2>主页封面</h2><p>你的「我的」页面和同学看到的主页顶部都会换上这张封面</p></div></div>
         </div>
         <div class="pz-banner-grid">
-          ${PREF_BANNERS.map((b) => `<button type="button" class="pz-banner-tile ${draft.banner === b.id ? 'active' : ''}" data-group="banner" data-value="${b.id}" aria-pressed="${draft.banner === b.id}">
+          ${PREF_BANNERS.map((b) => `<button type="button" class="pz-banner-tile ${draft.banner === b.id ? 'active' : ''} ${isLocked('banner', b.id) ? 'locked' : ''}" data-group="banner" data-value="${b.id}" aria-pressed="${draft.banner === b.id}">
             <span class="pz-banner-sw banner-${b.id}"><i class="pb-glow g1"></i><i class="pb-glow g2"></i><span class="pb-text">CAMPUS</span></span>
             <span class="pz-tile-name">${escapeHtml(b.name)}</span>
+            ${lockTagHtml('banner', b.id)}
             <span class="pz-check">${icon('check')}</span>
           </button>`).join('')}
         </div>
@@ -149,9 +174,10 @@ export async function renderPersonalize(ctxArg) {
           <div class="pz-sec-title"><span class="pz-sec-ico">${icon('sparkles')}</span><div><h2>氛围装饰</h2><p>给整个页面加上一层轻盈的动态氛围，只对你自己可见</p></div></div>
         </div>
         <div class="pz-effect-grid">
-          ${PREF_EFFECTS.map((e) => `<button type="button" class="pz-effect-tile ${draft.effects === e.id ? 'active' : ''}" data-group="effects" data-value="${e.id}" aria-pressed="${draft.effects === e.id}">
+          ${PREF_EFFECTS.map((e) => `<button type="button" class="pz-effect-tile ${draft.effects === e.id ? 'active' : ''} ${isLocked('effects', e.id) ? 'locked' : ''}" data-group="effects" data-value="${e.id}" aria-pressed="${draft.effects === e.id}">
             <span class="pz-effect-emoji">${e.emoji}</span>
             <span class="pz-tile-name">${escapeHtml(e.name)}</span>
+            ${lockTagHtml('effects', e.id)}
             <span class="pz-check">${icon('check')}</span>
           </button>`).join('')}
         </div>
@@ -272,12 +298,35 @@ export async function renderPersonalize(ctxArg) {
       }
 
       // 选项点击（事件委托，控件重绘后依然有效）
-      controlsEl.addEventListener('click', (e) => {
+      controlsEl.addEventListener('click', async (e) => {
         const groupBtn = e.target.closest('[data-group]');
         if (groupBtn) {
           const group = groupBtn.dataset.group;
           const value = groupBtn.dataset.value;
           if (!(group in DEFAULT_PREFS) || group === 'title') return;
+          // 未购买的付费装饰：先买再用
+          if (isLocked(group, value)) {
+            const dec = decOf(group, value);
+            if (!dec) return;
+            const ok = await confirmDialog({
+              title: '购买装饰',
+              text: `「${dec.name}」需要 ${dec.points} 积分，确定购买吗？`,
+              confirmText: `支付 ${dec.points} 积分`,
+            });
+            if (!ok) return;
+            try {
+              const res = await api('/api/points/decorations/buy', { method: 'POST', body: { key: dec.key } });
+              wallet.owned = res.owned || wallet.owned;
+              toast('购买成功，已为你选中该装饰', 'success');
+              draft[group] = value;
+              applyDraft();
+              renderControls();
+              if (typeof ctxArg.refreshMe === 'function') ctxArg.refreshMe();
+            } catch (err) {
+              toast(err.message || '购买失败', 'error');
+            }
+            return;
+          }
           if (draft[group] === value) return;
           draft[group] = value;
           applyDraft();

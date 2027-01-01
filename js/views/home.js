@@ -37,27 +37,23 @@ export async function renderHome(ctxArg, query = {}) {
   const category = normalizeCategory(query.category);
   const kind = normalizeKind(query.kind);
 
-  const params = new URLSearchParams({ tab, limit: '20', offset: '0' });
-  if (q) params.set('q', q);
-  if (category) params.set('category', category);
-  if (kind) params.set('kind', kind);
-
   let feed = { posts: [], total: 0, hasMore: false };
   let hotList = [];
   let categories = [];
   let pinnedPosts = [];
   try {
-    const [cats, feedRes, hotRes, pinRes] = await Promise.all([
-      ctxArg.refreshCategories(),
-      // 首页四个请求都走缓存：1 分钟内重进首页直接命中，重开浏览器时先用上次的数据秒开
-      api('/api/posts?' + params.toString(), { cacheMs: 60000, persist: true, retries: 2 }),
-      api('/api/posts?tab=hot&limit=5', { cacheMs: 120000, persist: true, retries: 1 }),
-      api('/api/posts?pinned=1&limit=3', { cacheMs: 30000, persist: true, retries: 1 }).catch(() => ({ posts: [] })),
-    ]);
-    categories = (cats && cats.length ? cats : (ctxArg.state.categories || []));
-    feed = feedRes;
-    hotList = hotRes.posts || [];
-    pinnedPosts = (pinRes.posts || []).filter((p) => p.pinned !== false);
+    // 首屏只打一个聚合接口：栏目 + 最新 + 热议 + 置顶一次拿全。
+    // 之前是 4 个接口并发，跨境链路上互相挤占，任何一个超时整页就报错。
+    const fp = new URLSearchParams({ tab, limit: '20' });
+    if (q) fp.set('q', q);
+    if (category) fp.set('category', category);
+    if (kind) fp.set('kind', kind);
+    const res = await api('/api/feed?' + fp.toString(), { cacheMs: 60000, persist: true, retries: 2 });
+    categories = res.categories || [];
+    ctxArg.state.categories = categories;
+    feed = { posts: res.posts || [], total: res.total || 0, hasMore: !!res.hasMore };
+    hotList = res.hot || [];
+    pinnedPosts = (res.pinned || []).filter((p) => p.pinned !== false);
   } catch (err) {
     return {
       html: `${mobileHeader('芜湖一中校园圈')}<div class="card">${emptyState('info', '加载失败', err.message, `<button class="btn btn-primary" id="home-retry">重试</button>`)}</div>`,

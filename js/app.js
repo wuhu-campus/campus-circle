@@ -15,6 +15,7 @@ import { renderChats } from './views/chat.js';
 import { renderMe } from './views/me.js';
 import { renderUser } from './views/user.js';
 import { renderPersonalize } from './views/personalize.js';
+import { renderWallet } from './views/wallet.js';
 import { renderAdmin } from './views/admin.js';
 import { renderDownload } from './views/download.js';
 // 桌游模块（棋类、斗地主、掼蛋、躺平发育、聚会身份局 + 各联机版）体积约 400KB，
@@ -425,6 +426,9 @@ async function renderRoute() {
         break;
       case 'personalize':
         view = await renderPersonalize(ctx);
+        break;
+      case 'wallet':
+        view = await renderWallet(ctx, route.query);
         break;
       case 'admin':
         view = await renderAdmin(ctx, route.query);

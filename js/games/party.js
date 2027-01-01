@@ -4,6 +4,7 @@ import { icon, escapeHtml, toast, openModal, closeModal } from '../ui.js';
 import { gamesTop, rulesDetails, shuffle } from './common.js';
 import { nameOrnamentHtml, miniOrnamentHtml } from './sanguosha-ornaments.js';
 import { openWerewolfFlow } from './werewolf-flow.js';
+import { openAvalonFlow } from './avalon-flow.js';
 
 // ============================================================================
 // 通用工具
@@ -236,7 +237,7 @@ function avalonRulesHtml() {
       <li><b>第 4 轮特殊规则：</b>7 人及以上局，第 4 轮任务需要出现 <b>2 张破坏牌</b> 才算任务失败。</li>
       <li><b>基本流程：</b>每轮由队长选择任务成员 → 全体投票是否同意 → 任务成员秘密投出成功 / 破坏牌 → 统计任务成败（共 5 轮）。</li>
       <li><b>视野规则：</b>梅林看到除莫德雷德外的所有坏人（含奥伯伦）；派西维尔看到梅林与莫甘娜但无法分辨；坏人互认但看不见奥伯伦，奥伯伦也看不见其他坏人。</li>
-      <li><b>刺杀环节：</b>若坏人任务失败，刺客可刺杀梅林，成功则坏人翻盘。本工具仅负责发牌与视野提示。</li>
+      <li><b>刺杀环节：</b>若坏人任务失败，刺客可刺杀梅林，成功则坏人翻盘。本工具会按人数推进整局流程：队长提名、全员逐人投票、队员轮流投任务牌、任务结算与刺杀判定。</li>
     </ul>`;
 }
 
@@ -632,7 +633,8 @@ export const PARTY_CONFIGS = {
     guide: [
       '按当前人数自动分配角色与任务人数，7 人及以上第 4 轮任务需要 2 张破坏牌。',
       '传阅时派西维尔会看到两名玩家，但不会告知谁是梅林、谁是莫甘娜。',
-      '游戏结束后刺客可刺杀梅林，由主持人根据现场结果判定胜负。',
+      '看完身份点「完成，进入第 1 轮任务」，工具会按人数排出手提流程：队长提名 → 全员逐人传阅投票 → 任务队员轮流投任务牌 → 公布本轮成败。',
+      '连续 5 次否决任务队伍，坏人直接获胜；好人完成 3 次任务后进入刺客刺杀环节，刺中梅林则坏人翻盘。',
     ],
   },
   sanguosha: {
@@ -771,7 +773,8 @@ export function renderParty(gameId) {
           <div class="party-result-summary" id="party-result-summary"></div>
           <div class="party-result-actions">
             ${cfg.id === 'werewolf' ? `<button type="button" class="btn btn-primary" id="party-werewolf-flow">${icon('moon')}<span>开始流程 · 进入夜晚</span></button>` : ''}
-            <button type="button" class="btn ${cfg.id === 'werewolf' ? 'btn-ghost' : 'btn-primary'}" id="party-host">${icon('shield')}<span>主持人身份总览</span></button>
+            ${cfg.id === 'avalon' ? `<button type="button" class="btn btn-primary" id="party-avalon-flow">${icon('dice')}<span>开始流程 · 进入第 1 轮任务</span></button>` : ''}
+            <button type="button" class="btn ${cfg.id === 'werewolf' || cfg.id === 'avalon' ? 'btn-ghost' : 'btn-primary'}" id="party-host">${icon('shield')}<span>主持人身份总览</span></button>
             <button type="button" class="btn btn-ghost" id="party-reopen-pass">${icon('eye')}<span>重新传阅身份</span></button>
             <button type="button" class="btn btn-ghost" id="party-redeal">${icon('refresh')}<span>重新发牌</span></button>
             <button type="button" class="btn btn-ghost" id="party-reset">${icon('undo')}<span>返回设置</span></button>
@@ -934,7 +937,7 @@ export function renderParty(gameId) {
                   <h2>所有玩家都已查看身份</h2>
                   <p>把设备收好，现在可以开始 ${escapeHtml(cfg.title)} 啦！</p>
                   <div class="party-done-actions">
-                    <button type="button" class="btn btn-primary btn-block" id="party-start-game">${icon('check')}<span>${cfg.id === 'werewolf' ? '完成，进入夜晚流程' : '完成，开始游戏'}</span></button>
+                    <button type="button" class="btn btn-primary btn-block" id="party-start-game">${icon('check')}<span>${cfg.id === 'werewolf' ? '完成，进入夜晚流程' : cfg.id === 'avalon' ? '完成，进入第 1 轮任务' : '完成，开始游戏'}</span></button>
                     <button type="button" class="btn btn-ghost btn-block" id="party-replay-pass">${icon('eye')}<span>再看一遍</span></button>
                   </div>
                 </div>
@@ -946,6 +949,18 @@ export function renderParty(gameId) {
               if (cfg.id === 'werewolf') {
                 resultStatusEl.textContent = '身份确认完毕，正在进入夜晚流程：狼人 → 预言家 → 女巫 → 守卫，然后按人数依次投票。';
                 openWerewolfFlow(state.players, {
+                  onRestart: () => {
+                    const names = state.players.map((p) => p.name);
+                    applyDeal(names);
+                    openPassModal(0);
+                  },
+                });
+                return;
+              }
+              if (cfg.id === 'avalon') {
+                resultStatusEl.textContent = '身份确认完毕，正在进入任务流程：队长提名 → 全员逐人投票 → 队员轮流投任务牌，共 5 轮任务。';
+                openAvalonFlow(state.players, {
+                  quests: avalonQuests(state.players.length),
                   onRestart: () => {
                     const names = state.players.map((p) => p.name);
                     applyDeal(names);
@@ -1092,8 +1107,21 @@ export function renderParty(gameId) {
           });
         });
       }
-      reopenBtn.addEventListener('click', () => openPassModal(0));
-      redealBtn.addEventListener('click', () => {
+      const avalonBtn = page.querySelector('#party-avalon-flow');
+      if (avalonBtn && cfg.id === 'avalon') {
+        avalonBtn.addEventListener('click', () => {
+          if (!state.players) return;
+          openAvalonFlow(state.players, {
+            quests: avalonQuests(state.players.length),
+            onRestart: () => {
+              const names = state.players.map((p) => p.name);
+              applyDeal(names);
+              openPassModal(0);
+            },
+          });
+        });
+      }
+      reopenBtn.addEventListener('click', () => openPassModal(0));      redealBtn.addEventListener('click', () => {
         if (!state.players) return;
         const names = state.players.map((p) => p.name);
         applyDeal(names);

@@ -13,25 +13,25 @@ export const LANE_R = 700;
 export const JOIN_Y = 250;
 
 export const SLOTS = [
-  { id: 1, x: 200, y: 130 },
-  { id: 2, x: 200, y: 250 },
-  { id: 3, x: 200, y: 365 },
-  { id: 4, x: 600, y: 130 },
-  { id: 5, x: 600, y: 250 },
-  { id: 6, x: 600, y: 365 },
-  { id: 7, x: 300, y: 145 },
-  { id: 8, x: 500, y: 145 },
+  { id: 1, x: 170, y: 330 },
+  { id: 2, x: 630, y: 330 },
+  { id: 3, x: 282, y: 322 },
+  { id: 4, x: 518, y: 322 },
+  { id: 5, x: 170, y: 434 },
+  { id: 6, x: 630, y: 434 },
+  { id: 7, x: 240, y: 462 },
+  { id: 8, x: 560, y: 462 },
 ];
 
 export const TOWER_DEFS = {
   gun: {
     name: '炮台', emoji: '🔫', cost: 50, maxLevel: 5,
-    baseDamage: 13, damageGrow: 1.5, baseRange: 175, rangeGrow: 13,
+    baseDamage: 14, damageGrow: 1.5, baseRange: 203, rangeGrow: 15,
     baseRate: 0.58, rateGrow: 0.87,
   },
   slow: {
     name: '减速塔', emoji: '❄️', cost: 60, maxLevel: 5,
-    baseRange: 150, rangeGrow: 11, baseSlow: 0.62, slowGrow: 0.9,
+    baseRange: 174, rangeGrow: 13, baseSlow: 0.62, slowGrow: 0.9,
   },
 };
 
@@ -52,6 +52,21 @@ export function slowFactor(level) {
 }
 export function towerUpgradeCost(tower) {
   return Math.round(40 + tower.level * 35);
+}
+
+/** 房间地板起点：比门框再靠下一点，门外通道一律不能建塔 */
+export const ROOM_INNER_TOP = DOOR_Y + 12;
+export const SELL_RATIO = 0.6;
+
+export function slotInsideRoom(slot) {
+  return !!slot && slot.y >= ROOM_INNER_TOP;
+}
+
+export function towerSellValue(tower) {
+  if (!tower) return 0;
+  const def = TOWER_DEFS[tower.type];
+  const invested = tower.invested || def.cost;
+  return Math.max(1, Math.round(invested * SELL_RATIO));
 }
 export function doorMaxHp(level) {
   return 335 + (level - 1) * 250;
@@ -119,8 +134,8 @@ export function rulesHtml() {
   return `<ul class="rules-list">
     <li><b>目标：</b>守住 6 个夜晚。猛鬼从地图上方左右两条通道涌入，先攻击房门，门被攻破后攻击床；床的生命归零即失败。</li>
     <li><b>躺平产币：</b>床会持续自动产出金币，升级床可以同时提高产币速度和生命上限。</li>
-    <li><b>建造：</b>点击地图上的圆形建造位，再选择「炮台」或「减速塔」。炮台自动攻击射程内最近的猛鬼；减速塔持续降低范围内猛鬼的移动速度。</li>
-    <li><b>升级：</b>点击已有建筑的建造位可以查看并升级。升级房门提高门的生命，升级床提高产币与床的生命；所有建筑最高 5 级。</li>
+    <li><b>建造：</b>建造位都在房间地板内侧，门外通道不能建塔（点了会提示）。点击圆形建造位再选「炮台」或「减速塔」：炮台自动攻击射程内最近的猛鬼，减速塔持续降低范围内猛鬼的移动速度。</li>
+    <li><b>升级 / 拆卸：</b>点击已有建筑的建造位可以查看并升级，也可以点「拆卸」把它卖掉，返还 60% 已投入金币（含升级花费），拆完可以换个位置重摆。升级房门提高门的生命，升级床提高产币与床的生命；所有建筑最高 5 级。</li>
     <li><b>修缮：</b>每守住一夜，房门自动回复 25% 上限；房门被攻破后，可以在下方花金币「重装房门」把防线扛回来。</li>
     <li><b>波次：</b>每夜开始前有几秒准备时间，打退全部猛鬼后进入下一夜并获得清场奖励。第 6 夜结束后获胜。</li>
     <li><b>操作：</b>点击建造位选择位置；「暂停」可以随时停下思考；顶部按钮可重新开始。联机模式中空位可由 AI 守夜助手帮忙建造与升级。</li>
@@ -447,12 +462,15 @@ export function applyTangpingAction(state, action) {
 
   if (act === 'build-gun' || act === 'build-slow') {
     if (!selected) return { ok: false, message: '请先选择建造位' };
+    if (!slotInsideRoom(selected)) return { ok: false, message: '门外不能建造，塔要放在房间里' };
     if (selected.tower) return { ok: false, message: '该位置已有建筑' };
     const type = act === 'build-gun' ? 'gun' : 'slow';
     const def = TOWER_DEFS[type];
     if (state.gold < def.cost) return { ok: false, message: `金币不足，${def.name}需要 ${def.cost} 金币` };
     state.gold -= def.cost;
-    selected.tower = { type, level: 1, cd: 0.15, angle: -Math.PI / 2, recoil: 0 };
+    selected.tower = {
+      type, level: 1, cd: 0.15, angle: -Math.PI / 2, recoil: 0, invested: def.cost,
+    };
     addFloat(state, `${def.emoji}${def.name} Lv.1`, selected.x, selected.y - 34, '#93c5fd');
     return { ok: true };
   }
@@ -465,8 +483,19 @@ export function applyTangpingAction(state, action) {
     if (state.gold < cost) return { ok: false, message: `金币不足，升级需要 ${cost} 金币` };
     state.gold -= cost;
     tw.level += 1;
+    tw.invested = (tw.invested || def.cost) + cost;
     addFloat(state, `${def.name} Lv.${tw.level}`, selected.x, selected.y - 34, '#86efac');
     return { ok: true };
+  }
+  if (act === 'sell-tower') {
+    if (!selected || !selected.tower) return { ok: false, message: '这里没有可拆卸的建筑' };
+    const tw = selected.tower;
+    const def = TOWER_DEFS[tw.type];
+    const refund = towerSellValue(tw);
+    selected.tower = null;
+    state.gold += refund;
+    addFloat(state, `拆卸${def.name} 返还 +${refund}`, selected.x, selected.y - 34, '#fbbf24');
+    return { ok: true, refund };
   }
   if (act === 'upgrade-door') {
     if (state.doorLevel >= 8) return { ok: false, message: '房门已满级' };

@@ -8,7 +8,7 @@ import {
   setRoomStatus, createRoomLink,
 } from './room.js';
 import { startRoomAdvertiser } from './lobby.js';
-import { mountRoomSocial } from './room-social.js';
+import { mountRoomSocial } from './room-social.js?v=2';
 
 export function onlinePageHtml(title, subtitle, tag = '联机') {
   return `<div class="games-page online-page">

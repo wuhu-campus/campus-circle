@@ -5,7 +5,7 @@ import { difficultyLabel } from './tangping-difficulty.js';
 import {
   W, H, TOTAL_NIGHTS, TOWER_DEFS, rulesHtml,
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
-  towerUpgradeCost, doorMaxHp, bedMaxHp, bedIncome,
+  towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
   doorUpgradeCost, bedUpgradeCost, doorRebuildCost,
 } from './tangping-rooms-engine.js';
 import { drawMultiScene } from './tangping-draw-rooms.js';
@@ -160,6 +160,7 @@ export function mountMultiStage(opts) {
         slotHtml = `<div class="tp-build-info"><b>${def.emoji} ${def.name} Lv.${lv}</b><span>${stat}</span></div>
           <div class="tp-build-actions">
             <button class="btn btn-primary btn-sm" data-tp="upgrade-tower" type="button"${dis(maxed || room.gold < cost)}>${maxed ? '已满级' : `升级 · ${cost} 金币`}</button>
+            <button class="btn btn-ghost btn-sm tp-sell" data-tp="sell-tower" type="button"${dis(false)}>🧹 拆卸返还 ${towerSellValue(slot.tower)} 金币</button>
             <button class="btn btn-ghost btn-sm" data-tp="deselect" type="button">取消选中</button>
           </div>`;
       }
@@ -373,7 +374,7 @@ export function mountMultiStage(opts) {
     } else if (act === 'build-gun' || act === 'build-slow') {
       if (!slot || slot.tower) return;
       dispatchAction({ type: act, roomId: room.id, slotId: slot.id });
-    } else if (act === 'upgrade-tower') {
+    } else if (act === 'upgrade-tower' || act === 'sell-tower') {
       if (!slot || !slot.tower) return;
       dispatchAction({ type: act, roomId: room.id, slotId: slot.id });
     } else if (act === 'upgrade-door' || act === 'rebuild-door') {

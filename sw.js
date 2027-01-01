@@ -9,7 +9,7 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v51';
+const CACHE = 'campus-circle-v52';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
@@ -36,6 +36,7 @@ const SHELL = [
   './js/views/me.js',
   './js/views/user.js',
   './js/views/personalize.js',
+  './js/views/wallet.js',
   './js/views/admin.js',
   './js/views/download.js',
   './js/views/games.js',

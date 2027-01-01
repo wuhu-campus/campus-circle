@@ -3,6 +3,7 @@
 // 生命周期约定：房间=房主的浏览器标签页。房主每 6 秒广播一次 announce，
 // 超过 15 秒没收到就判定房主掉线，房间自动解散并从列表移除（无需服务端存储）。
 
+import { state as appState } from '../context.js';
 import { openBroadcastChannel, hasCloudRooms, normalizeRoomCode } from './room.js';
 
 const TOPIC = 'realtime:cc_game_lobby';
@@ -11,6 +12,26 @@ const ANNOUNCE_EVERY = 6000; // 房主广播间隔
 const ROOM_TTL = 15000; // 大厅判定房间掉线的阈值
 const PRUNE_EVERY = 2000;
 const MIN_ANNOUNCE_GAP = 1200; // 同一个房主两次广播的最小间隔，避免 hello 风暴打爆频道
+
+// 在线人数：每个进桌游中心的人每 7 秒在同一个频道里报一次「我还在」，
+// 20 秒内没再报过就算离开。不写数据库、不需要服务端，房主靠 6 秒一次的 announce 顺带报活。
+const PRESENCE_EVERY = 7000;
+const PRESENCE_TTL = 20000;
+
+/** 当前浏览器标签页的身份：登录了就按账号算，没登录按标签页算（同一个人多开也只算一次）。 */
+function selfIdentity() {
+  const u = (appState && appState.user) || null;
+  const uid = String((u && (u.id || u.userId)) || '');
+  const name = String((u && (u.nickname || u.name)) || '同学').slice(0, 12);
+  if (uid) return { uid: `u:${uid}`, name, signedIn: true };
+  let anon = '';
+  try { anon = sessionStorage.getItem('cc_lobby_anon') || ''; } catch (_) { /* ignore */ }
+  if (!anon) {
+    anon = `a:${Math.random().toString(36).slice(2, 10)}`;
+    try { sessionStorage.setItem('cc_lobby_anon', anon); } catch (_) { /* ignore */ }
+  }
+  return { uid: anon, name, signedIn: false };
+}
 
 // 与 views/games.js 的 GAME_CARDS 对应的展示信息（图标 / 名称 / 主色 / 默认容量）
 export const GAME_META = {
@@ -145,12 +166,16 @@ let shared = null;
 
 function createBoard() {
   const rooms = new Map(); // code -> { room, firstSeen, lastSeen }
+  const online = new Map(); // uid -> { name, isHost, lastSeen }
+  const me = selfIdentity();
   const subs = new Set();
   let chan = null;
   let status = hasCloudRooms() ? 'connecting' : 'local';
   let pruneTimer = null;
+  let helloHeartbeat = null;
   let helloTimers = [];
   let lastSig = '';
+  let lastOnlineCount = -1;
   let closed = false;
 
   const snapshot = () => Array.from(rooms.values())
@@ -180,6 +205,42 @@ function createBoard() {
     });
   };
 
+  // --- 在线人数 -------------------------------------------------------------
+  const touchOnline = (uid, name, isHost) => {
+    const id = String(uid || '');
+    if (!id) return;
+    const prev = online.get(id);
+    online.set(id, {
+      name: String(name || (prev && prev.name) || '同学').slice(0, 12),
+      isHost: !!(isHost || (prev && prev.isHost)),
+      lastSeen: Date.now(),
+    });
+  };
+
+  /** 掉线判定：超过 PRESENCE_TTL 没报活就移出在线名单。 */
+  const pruneOnline = () => {
+    const now = Date.now();
+    for (const [id, entry] of online) {
+      if (now - entry.lastSeen > PRESENCE_TTL) online.delete(id);
+    }
+  };
+
+  const onlinePeople = () => Array.from(online.values())
+    .sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0) || b.lastSeen - a.lastSeen)
+    .map((e) => e.name);
+
+  const emitOnline = (force = false) => {
+    pruneOnline();
+    const count = online.size;
+    if (!force && count === lastOnlineCount) return;
+    lastOnlineCount = count;
+    const names = onlinePeople();
+    subs.forEach((sub) => {
+      if (typeof sub.onOnline !== 'function') return;
+      try { sub.onOnline(count, names); } catch (err) { console.error('[lobby]', err); }
+    });
+  };
+
   const prune = () => {
     if (closed) return;
     const now = Date.now();
@@ -191,13 +252,18 @@ function createBoard() {
       }
     }
     if (changed) emitRooms();
+    emitOnline();
   };
 
   const handle = (msg) => {
     if (closed || !msg || typeof msg !== 'object') return;
+    // 任何带 uid 的消息都算「这个人还在桌游中心」
+    if (msg.uid) touchOnline(msg.uid, msg.name, false);
     if (msg.t === 'announce' && msg.room && msg.room.code) {
       const code = normalizeRoomCode(msg.room.code);
       if (!code) return;
+      const host = msg.room.host || null;
+      if (host && host.uid) touchOnline(host.uid, host.name, true);
       const prev = rooms.get(code);
       rooms.set(code, {
         room: { ...msg.room, code },
@@ -207,11 +273,14 @@ function createBoard() {
       // 只有人数/容量/房主变了才重绘，纯心跳不刷新列表
       const nextSig = sigOf(snapshot());
       if (!prev || nextSig !== lastSig) emitRooms();
+      emitOnline();
       return;
     }
     if (msg.t === 'close' && msg.code) {
       if (rooms.delete(normalizeRoomCode(msg.code))) emitRooms();
+      if (msg.uid) online.delete(String(msg.uid));
     }
+    emitOnline();
   };
 
   const sayHello = () => {
@@ -219,17 +288,27 @@ function createBoard() {
     chan.send({ t: 'hello', ts: Date.now() });
   };
 
+  /** 报活：自己「人还在这儿」，顺带把昵称带上去给人数气泡用。 */
+  const sayHi = () => {
+    touchOnline(me.uid, me.name, false);
+    if (closed || !chan) { emitOnline(); return; }
+    chan.send({ t: 'hi', uid: me.uid, name: me.name, signedIn: me.signedIn, ts: Date.now() });
+    emitOnline();
+  };
+
   const start = () => {
     chan = openBroadcastChannel({
       topic: TOPIC,
       event: EVENT,
-      profile: { uid: 'lobby-viewer' },
+      profile: { uid: me.uid, name: me.name },
       onMessage: handle,
       onOpen() {
         if (closed) return;
-        // 刚进大厅喊一声 hello，让已经开着的房主重新报一遍
+        // 刚进大厅喊一声 hello，让已经开着的房主重新报一遍；同时报一次「我也在」
         sayHello();
+        sayHi();
         helloTimers.push(setTimeout(sayHello, 1500), setTimeout(sayHello, 4000));
+        if (!helloHeartbeat) helloHeartbeat = setInterval(sayHi, PRESENCE_EVERY);
       },
       onStatus(s) {
         if (s === 'live') emitStatus('live');
@@ -238,6 +317,9 @@ function createBoard() {
         else emitStatus('connecting');
       },
     });
+    // 云端连不上时不阻塞人数展示：先把自己算成 1 人
+    touchOnline(me.uid, me.name, false);
+    emitOnline(true);
     pruneTimer = setInterval(prune, PRUNE_EVERY);
   };
 
@@ -245,12 +327,14 @@ function createBoard() {
     if (closed || subs.size) return;
     closed = true;
     if (pruneTimer) { clearInterval(pruneTimer); pruneTimer = null; }
+    if (helloHeartbeat) { clearInterval(helloHeartbeat); helloHeartbeat = null; }
     helloTimers.forEach((t) => clearTimeout(t));
     helloTimers = [];
     const ch = chan;
     chan = null;
     try { ch && ch.close(); } catch (_) { /* ignore */ }
     rooms.clear();
+    online.clear();
     subs.clear();
     if (shared === board) shared = null;
   };
@@ -258,6 +342,8 @@ function createBoard() {
   const board = {
     get status() { return status; },
     get size() { return rooms.size; },
+    get online() { pruneOnline(); return online.size; },
+    onlineNames() { pruneOnline(); return onlinePeople(); },
     list() { return snapshot(); },
     subscribe(sub) {
       subs.add(sub);
@@ -267,10 +353,13 @@ function createBoard() {
       if (typeof sub.onRooms === 'function') {
         try { sub.onRooms(snapshot()); } catch (_) { /* ignore */ }
       }
+      if (typeof sub.onOnline === 'function') {
+        try { sub.onOnline(online.size, onlinePeople()); } catch (_) { /* ignore */ }
+      }
       return () => { subs.delete(sub); if (!subs.size) setTimeout(stop, 2500); };
     },
     /** 手动喊一声 hello 重新拉取房间（刷新按钮）。 */
-    refresh() { sayHello(); },
+    refresh() { sayHello(); sayHi(); },
   };
 
   start();
@@ -279,8 +368,8 @@ function createBoard() {
 
 /**
  * 订阅在线房间看板。多个页面/组件共用一个连接，最后一个退订 2.5 秒后自动断开。
- * @param {{onRooms?:(rooms:Array)=>void, onStatus?:(s:string)=>void}} sub
- * @returns {{close:Function, refresh:Function, list:Function}}
+ * @param {{onRooms?:(rooms:Array)=>void, onStatus?:(s:string)=>void, onOnline?:(count:number, names:string[])=>void}} sub
+ * @returns {{close:Function, refresh:Function, list:Function, online:Function}}
  */
 export function watchLobby(sub = {}) {
   if (!shared) shared = createBoard();
@@ -289,5 +378,12 @@ export function watchLobby(sub = {}) {
     close: off,
     refresh() { if (shared) shared.refresh(); },
     list() { return shared ? shared.list() : []; },
+    online() { return shared ? shared.online : 1; },
   };
+}
+
+/** 在线人数文案：给桌游中心/大厅共用，0 人时也不显示「0」。 */
+export function onlineCountText(count) {
+  const n = Math.max(1, Number(count) || 1);
+  return `${n} 人在线`;
 }

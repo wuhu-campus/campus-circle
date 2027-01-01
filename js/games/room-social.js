@@ -26,7 +26,7 @@ export function mountRoomSocial(opts) {
   const host = root.querySelector('#room-social');
   if (!host) return { destroy() {}, updateMembers() {} };
 
-  host.innerHTML = `<div class="room-social card">
+  host.innerHTML = `<div class="room-social card" data-rs="v2">
     <div class="room-social-head">
       <span class="rs-title">${icon('users')}<span>房间成员</span><b id="rs-count">1</b><span>人</span><em class="rs-live" id="rs-live">连接中…</em></span>
       <button class="btn btn-ghost btn-sm rs-chat-toggle" id="rs-chat-toggle" type="button">

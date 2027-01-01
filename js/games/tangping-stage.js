@@ -7,7 +7,7 @@ import {
   W, H, TOTAL_NIGHTS, DOOR_X, DOOR_Y, BED_X, BED_Y,
   TOWER_DEFS, rulesHtml,
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
-  towerUpgradeCost, doorMaxHp, bedMaxHp, bedIncome,
+  towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
   doorUpgradeCost, bedUpgradeCost, doorRebuildCost, dist,
   bedMaxHpFor, bedIncomeFor,
 } from './tangping-engine.js';
@@ -136,6 +136,7 @@ export function mountTangpingStage(opts) {
       return `<div class="tp-build-info"><b>${def.emoji} ${def.name} Lv.${lv}</b><span>${stat}</span></div>
         <div class="tp-build-actions">
           <button class="btn btn-primary btn-sm" data-tp="upgrade-tower" type="button"${dis(maxed || state.gold < cost)}>${maxed ? '已满级' : `升级 · ${cost} 金币`}</button>
+          <button class="btn btn-ghost btn-sm tp-sell" data-tp="sell-tower" type="button"${dis(false)}>🧹 拆卸返还 ${towerSellValue(selected.tower)} 金币</button>
           <button class="btn btn-ghost btn-sm" data-tp="deselect" type="button">取消选中</button>
         </div>`;
     })() : '<div class="tp-build-info"><b>建造位</b><span>点击地图上的圆形空位或已有建筑</span></div>';
@@ -326,7 +327,7 @@ export function mountTangpingStage(opts) {
     } else if (act === 'build-gun' || act === 'build-slow') {
       if (!selected || selected.tower) return;
       dispatchAction({ type: act, slotId: selected.id });
-    } else if (act === 'upgrade-tower') {
+    } else if (act === 'upgrade-tower' || act === 'sell-tower') {
       if (!selected || !selected.tower) return;
       dispatchAction({ type: act, slotId: selected.id });
     } else if (act === 'upgrade-door' || act === 'rebuild-door') {

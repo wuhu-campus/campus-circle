@@ -20,25 +20,25 @@ export const PLAYER_COLORS = ['#f59e0b', '#38bdf8', '#c084fc', '#34d399'];
 export const PLAYER_NAMES = ['1号', '2号', '3号', '4号'];
 
 export const SLOTS = [
-  { id: 1, x: 165, y: 130 },
-  { id: 2, x: 165, y: 250 },
-  { id: 3, x: 165, y: 365 },
-  { id: 4, x: 635, y: 130 },
-  { id: 5, x: 635, y: 250 },
-  { id: 6, x: 635, y: 365 },
-  { id: 7, x: 300, y: 110 },
-  { id: 8, x: 500, y: 110 },
+  { id: 1, x: 170, y: 330 },
+  { id: 2, x: 630, y: 330 },
+  { id: 3, x: 282, y: 322 },
+  { id: 4, x: 518, y: 322 },
+  { id: 5, x: 170, y: 434 },
+  { id: 6, x: 630, y: 434 },
+  { id: 7, x: 240, y: 462 },
+  { id: 8, x: 560, y: 462 },
 ];
 
 export const TOWER_DEFS = {
   gun: {
     name: '炮台', emoji: '🔫', cost: 50, maxLevel: 5,
-    baseDamage: 13, damageGrow: 1.5, baseRange: 175, rangeGrow: 13,
+    baseDamage: 14, damageGrow: 1.5, baseRange: 203, rangeGrow: 15,
     baseRate: 0.58, rateGrow: 0.87,
   },
   slow: {
     name: '减速塔', emoji: '❄️', cost: 60, maxLevel: 5,
-    baseRange: 150, rangeGrow: 11, baseSlow: 0.62, slowGrow: 0.9,
+    baseRange: 174, rangeGrow: 13, baseSlow: 0.62, slowGrow: 0.9,
   },
 };
 
@@ -59,6 +59,15 @@ export function slowFactor(level) {
 }
 export function towerUpgradeCost(tower) {
   return Math.round(40 + tower.level * 35);
+}
+
+export const SELL_RATIO = 0.6;
+
+export function towerSellValue(tower) {
+  if (!tower) return 0;
+  const def = TOWER_DEFS[tower.type];
+  const invested = tower.invested || def.cost;
+  return Math.max(1, Math.round(invested * SELL_RATIO));
 }
 export function doorMaxHp(level) {
   return 335 + (level - 1) * 250;
@@ -107,6 +116,11 @@ export function dist(ax, ay, bx, by) {
  * count=1 时保持原来的「左右两条通道汇合到中间房门」经典布局；
  * count>1 时按人数把地图竖向切成 count 列，每列一间独立宿舍房。
  */
+export function slotInsideRoom(slot, geom) {
+  const top = geom && geom.innerTop != null ? geom.innerTop : 304;
+  return !!slot && slot.y >= top;
+}
+
 export function roomGeometry(index, count = 1) {
   const n = Math.max(1, Math.min(MAX_ROOMS, Math.round(count) || 1));
   if (n === 1) {
@@ -120,21 +134,55 @@ export function roomGeometry(index, count = 1) {
   }
   const colW = W / n;
   const cx = colW * (index + 0.5);
-  const dx = Math.min(128, Math.max(46, colW * 0.3));
-  const r = colW < 240 ? 21 : 25;
+  const r = colW < 240 ? 20 : 24;
   const doorY = 292;
-  const bedY = colW > 300 ? 386 : 396;
+  const innerTop = doorY + 10;   // 地板起点（与绘制一致）
+  const innerBottom = 494;
+  const wide = colW > 300;
+  let bedY;
+  let bedW;
+  let bedTop;
+  let bedBottom;
+  let slots;
+  if (wide) {
+    // 两房：床居中，四个建造位贴着床左右两侧竖排
+    bedW = Math.min(190, colW - 56);
+    bedY = 404;
+    bedTop = bedY + 2 - 55 * (bedW / 200);
+    bedBottom = bedY + 2 + 55 * (bedW / 200);
+    const dx = Math.min(colW / 2 - r - 8, bedW / 2 + r + 10);
+    slots = [
+      { id: 1, x: cx - dx, y: 392, r },
+      { id: 2, x: cx + dx, y: 392, r },
+      { id: 3, x: cx - dx, y: 458, r },
+      { id: 4, x: cx + dx, y: 458, r },
+    ];
+  } else {
+    // 三/四房：床上一排 + 床下一排；床的尺寸按剩下的净空反推，保证四个位都在门内地板上
+    const topY = innerTop + r + 4;
+    const bottomY = innerBottom - r - 4;
+    bedTop = topY + r + 8;
+    bedBottom = bottomY - r - 8;
+    const bedH = Math.max(56, bedBottom - bedTop);
+    bedW = Math.min(190, colW - 40, Math.round((bedH * 200) / 110));
+    bedY = Math.round((bedTop + bedBottom) / 2) - 2;
+    bedTop = bedY + 2 - 55 * (bedW / 200);
+    bedBottom = bedY + 2 + 55 * (bedW / 200);
+    const dx = Math.min(colW / 2 - r - 8, 72);
+    slots = [
+      { id: 1, x: cx - dx, y: topY, r },
+      { id: 2, x: cx + dx, y: topY, r },
+      { id: 3, x: cx - dx, y: bottomY, r },
+      { id: 4, x: cx + dx, y: bottomY, r },
+    ];
+  }
   return {
     index, count: n, colW, cx, left: index * colW + 7, right: (index + 1) * colW - 7,
     doorX: cx, doorY, doorW: Math.min(132, Math.round(colW * 0.5)),
-    bedX: cx, bedY, bedW: Math.min(190, colW - 56),
+    bedX: cx, bedY, bedW,
+    bedTop, bedBottom, innerTop: doorY + 12,
     laneX: cx, laneW: Math.min(288, colW - 56), funnel: false, lanes: [cx], joinY: doorY,
-    slots: [
-      { id: 1, x: cx - dx, y: 148, r },
-      { id: 2, x: cx + dx, y: 148, r },
-      { id: 3, x: cx - dx, y: 232, r },
-      { id: 4, x: cx + dx, y: 232, r },
-    ],
+    slots,
   };
 }
 
@@ -156,7 +204,7 @@ export function newState(opts = {}) {
   const count = players.length;
   const multi = count > 1;
   const diff = difficultyOf(opts.difficulty).id;
-  const startGold = (multi ? 132 : 106) + difficultyGold(diff);
+  const startGold = (multi ? 162 : 106) + difficultyGold(diff);
   const rooms = players.map((p, i) => {
     const geom = roomGeometry(i, count);
     return {
@@ -529,12 +577,15 @@ export function applyTangpingAction(state, action) {
 
   if (act === 'build-gun' || act === 'build-slow') {
     if (!selected) return { ok: false, message: '请先选择建造位' };
+    if (!slotInsideRoom(selected, room.geom)) return { ok: false, message: '门外不能建造，塔要放在房间里' };
     if (selected.tower) return { ok: false, message: '该位置已有建筑' };
     const type = act === 'build-gun' ? 'gun' : 'slow';
     const def = TOWER_DEFS[type];
     if (room.gold < def.cost) return { ok: false, message: `${pre}金币不足，${def.name}需要 ${def.cost} 金币` };
     room.gold -= def.cost;
-    selected.tower = { type, level: 1, cd: 0.15, angle: -Math.PI / 2, recoil: 0 };
+    selected.tower = {
+      type, level: 1, cd: 0.15, angle: -Math.PI / 2, recoil: 0, invested: def.cost,
+    };
     addFloat(state, `${def.emoji}${def.name} Lv.1`, selected.x, selected.y - 34, '#93c5fd');
     return { ok: true };
   }
@@ -547,8 +598,19 @@ export function applyTangpingAction(state, action) {
     if (room.gold < cost) return { ok: false, message: `${pre}金币不足，升级需要 ${cost} 金币` };
     room.gold -= cost;
     tw.level += 1;
+    tw.invested = (tw.invested || def.cost) + cost;
     addFloat(state, `${def.name} Lv.${tw.level}`, selected.x, selected.y - 34, '#86efac');
     return { ok: true };
+  }
+  if (act === 'sell-tower') {
+    if (!selected || !selected.tower) return { ok: false, message: '这里没有可拆卸的建筑' };
+    const tw = selected.tower;
+    const def = TOWER_DEFS[tw.type];
+    const refund = towerSellValue(tw);
+    selected.tower = null;
+    room.gold += refund;
+    addFloat(state, `拆卸${def.name} 返还 +${refund}`, selected.x, selected.y - 34, '#fbbf24');
+    return { ok: true, refund };
   }
   if (act === 'upgrade-door') {
     if (room.doorLevel >= 8) return { ok: false, message: '房门已满级' };
@@ -671,8 +733,8 @@ export function rulesHtml() {
   return `<ul class="rules-list">
     <li><b>目标：</b>守住 6 个夜晚。每位室友各有一间宿舍房，猛鬼从房门外涌进来，先啃房门，门破了就啃床；自己的床被拆就出局，所有人的床都被拆才算失败，撑到第 6 夜结束就胜利。</li>
     <li><b>躺平产币：</b>每张床都会持续自动吐出金币，产出的金币只归这张床的主人花；升级床能同时提高产币速度和床的血量上限。</li>
-    <li><b>建造：</b>点击自己房间里的圆形建造位，再选「炮台」或「减速塔」。炮台自动攻击射程内最近的猛鬼；减速塔持续拖慢范围内的猛鬼。</li>
-    <li><b>升级：</b>点击已有建筑的建造位可以升级；下方按钮升级房门（提高门的血量）和床。建筑最高 5 级，门和床最高 8 级。</li>
+    <li><b>建造：</b>建造位都在自己房间的地板内侧，门外通道不能建塔。点击圆形建造位再选「炮台」或「减速塔」：炮台自动攻击射程内最近的猛鬼，减速塔持续拖慢范围内的猛鬼。</li>
+    <li><b>升级 / 拆卸：</b>点击已有建筑的建造位可以升级，也可以点「拆卸」卖掉它，返还 60% 已投入金币（含升级花费）。下方按钮升级房门（提高门的血量）和床。建筑最高 5 级，门和床最高 8 级。</li>
     <li><b>修缮：</b>每守住一夜，房门自动回复 25% 上限；门被攻破后可以花金币「重装房门」把防线扛回来。</li>
     <li><b>各自守门：</b>炮台只打自己房间通道里的猛鬼，谁的床被拆谁就出局，剩下的人继续守到第 6 夜。</li>
     <li><b>玩法：</b>线下同屏由 2~4 个人共用一台设备，各守一间房；人机模式里 AI 室友会自己建塔升级；联机模式由房主控制暂停与重开。</li>

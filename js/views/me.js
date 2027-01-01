@@ -189,6 +189,24 @@ export async function renderMe(ctxArg, query = {}) {
 
   const levelCheckinHtml = `<div class="level-checkin-grid">${levelHtml}${checkinHtml}</div>`;
 
+  // 积分钱包入口：余额 + 充值 / 转账 / 我的装饰，圈主显示 ∞
+  const walletCardHtml = (u) => {
+    const unlimited = u.unlimitedPoints === true;
+    const balance = unlimited ? '∞' : String(Math.max(0, Number(u.points) || 0));
+    return `<section class="card wallet-card" aria-label="我的积分">
+    <div class="wallet-head">
+      <div class="wallet-title"><span class="wallet-ico">✦</span><div><span class="eyebrow">WALLET</span><h3>我的积分</h3></div></div>
+      <div class="wallet-balance"><b>${balance}</b><span>积分${unlimited ? ' · 圈主无限' : ''}</span></div>
+    </div>
+    <div class="wallet-actions">
+      <a class="wallet-act" href="#/wallet"><span class="wa-ico">💰</span><b>充值</b><small>微信支付</small></a>
+      <a class="wallet-act" href="#/wallet?tab=transfer"><span class="wa-ico">🔁</span><b>转账</b><small>给同学转积分</small></a>
+      <a class="wallet-act" href="#/wallet?tab=decor"><span class="wa-ico">🎨</span><b>装饰</b><small>购买个性装扮</small></a>
+      <a class="wallet-act" href="#/wallet?tab=txns"><span class="wa-ico">🧾</span><b>流水</b><small>收支明细</small></a>
+    </div>
+  </section>`;
+  };
+
   const tabCounts = {
     posts: posts.length,
     files: files.length,
@@ -305,6 +323,7 @@ export async function renderMe(ctxArg, query = {}) {
   const html = `<div class="me-page">
     ${mobileHeader('我的', `<a class="icon-btn" href="#/personalize" aria-label="装扮中心" title="装扮中心">${icon('palette')}</a><button class="icon-btn" id="me-top-edit" aria-label="编辑资料">${icon('edit')}</button>`)}
     ${profileHtml}
+    ${walletCardHtml(user)}
     ${levelCheckinHtml}
     ${libraryHtml}
     ${localClientHtml}

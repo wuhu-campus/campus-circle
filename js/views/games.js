@@ -153,6 +153,22 @@ function lobbyStatusPill(status) {
   return `<span class="games-lobby-pill ${cls}"><i></i><span>${escapeHtml(text)}</span></span>`;
 }
 
+/** 实时在线人数胶囊（与状态胶囊并排）。 */
+function lobbyOnlineChip(count, names) {
+  const n = Math.max(1, Number(count) || 1);
+  const tip = names && names.length
+    ? `此刻在桌游中心：${names.slice(0, 8).join('、')}${names.length > 8 ? ` 等 ${names.length} 人` : ''}`
+    : '此刻在桌游中心的人（近 20 秒内有动作才算在线）';
+  return `<span class="games-lobby-online" title="${escapeHtml(tip)}"><i></i><b>${n}</b><span>人在线</span></span>`;
+}
+
+/** 顶部概览里的实时在线人数格子。 */
+function hubOnlineStatHtml() {
+  return `<div class="games-stat games-stat-live" aria-live="polite">
+          <b id="games-online-count">1</b><span id="games-online-label">人在桌游中心</span>
+        </div>`;
+}
+
 function hubLobbyBannerHtml() {
   return `<a class="card games-lobby-banner" href="#/games/rooms">
     <span class="games-lobby-banner-orb" aria-hidden="true"></span>
@@ -169,7 +185,32 @@ function hubBannerBinding(page) {
   const countEl = page.querySelector('#games-lobby-banner-count');
   const descEl = page.querySelector('#games-lobby-banner-desc');
   const liveEl = page.querySelector('#games-lobby-banner-live');
+  const statEl = page.querySelector('#games-online-count');
+  const statLabel = page.querySelector('#games-online-label');
+  let online = 1;
+  let roomsNow = [];
   let watcher = null;
+
+  function paintCount() {
+    if (!countEl) return;
+    const parts = [];
+    parts.push(`${online} 人在桌游中心`);
+    parts.push(roomsNow.length ? `${roomsNow.length} 个房间正在等人` : '还没有人开房');
+    countEl.textContent = parts.join(' · ');
+  }
+
+  function paintOnline(names) {
+    if (statEl) statEl.textContent = String(online);
+    if (statLabel) {
+      statLabel.textContent = roomsNow.length
+        ? `人在桌游中心 · ${roomsNow.length} 个房间`
+        : '人在桌游中心';
+    }
+    if (countEl) countEl.title = Array.isArray(names) && names.length
+      ? `此刻在桌游中心：${names.slice(0, 8).join('、')}${names.length > 8 ? ` 等 ${names.length} 人` : ''}`
+      : '';
+  }
+
   watcher = watchLobby({
     onStatus(status) {
       if (!liveEl) return;
@@ -177,20 +218,23 @@ function hubBannerBinding(page) {
       liveEl.className = `games-lobby-banner-tag ${cls}`;
       liveEl.innerHTML = `${icon(cls === 'local' ? 'users' : 'link')}<span>${escapeHtml(text)}</span>`;
     },
+    onOnline(count, names) {
+      online = Math.max(1, Number(count) || 1);
+      paintOnline(names);
+      paintCount();
+    },
     onRooms(rooms) {
-      if (countEl) {
-        countEl.textContent = rooms.length
-          ? `${rooms.length} 个房间正在等人`
-          : '现在还没有人开房';
-      }
+      roomsNow = Array.isArray(rooms) ? rooms : [];
+      paintCount();
+      paintOnline();
       if (descEl) {
-        if (!rooms.length) {
+        if (!roomsNow.length) {
           descEl.textContent = '点进去看看，或者自己开一间，同学就能在大厅看到你的房间';
         } else {
-          const top = rooms.slice(0, 2)
+          const top = roomsNow.slice(0, 2)
             .map((r) => `${gameMeta(r.game).title}·${(r.host && r.host.name) || '同学'}`)
             .join(' / ');
-          descEl.textContent = `正在开：${top}${rooms.length > 2 ? ` 等 ${rooms.length} 间` : ''}`;
+          descEl.textContent = `正在开：${top}${roomsNow.length > 2 ? ` 等 ${roomsNow.length} 间` : ''}`;
         }
       }
     },
@@ -226,6 +270,7 @@ function hubHtml() {
         <h1>桌游中心 <span>课间来一局</span></h1>
         <p>每款桌游都提供「线下 / 联机」两种模式：象棋、五子棋、斗地主、掼蛋、躺平发育支持本机人机与房间码联机（缺位由 AI 补齐）；狼人杀、阿瓦隆、三国杀支持线下发牌或真人房间私发身份，不提供人机。开好房会出现在在线房间大厅，房主掉线即自动解散。</p>
         <div class="games-hub-stats" aria-label="桌游中心概览">
+          ${hubOnlineStatHtml()}
           <div class="games-stat"><b>${PLAYABLE_COUNT}</b><span>款可玩 · 支持人机</span></div>
           <div class="games-stat"><b>${PARTY_COUNT}</b><span>款聚会身份局</span></div>
           <div class="games-stat"><b>${GAME_CARDS.length}</b><span>款均支持联机</span></div>
@@ -362,7 +407,7 @@ function lobbyPageHtml() {
       <div class="games-lobby-hero-main">
         <div id="lobby-pill-wrap">${lobbyStatusPill('connecting')}</div>
         <h2 id="lobby-count">正在统计在线房间…</h2>
-        <p>这里列出全校此刻正在开的房间。房主关掉页面、切走标签页或断网约 20 秒内，房间会自动解散并从列表消失，不会留下点进去没人的「幽灵房间」。</p>
+        <p>这里列出全校此刻正在开的房间，旁边的「N 人在线」是此刻待在桌游中心的人数（近 20 秒内有动作就算在线，自己也在里面）。房主关掉页面、切走标签页或断网约 20 秒内，房间会自动解散并从列表消失，不会留下点进去没人的「幽灵房间」。</p>
       </div>
       <div class="games-lobby-hero-actions">
         <button class="btn btn-ghost btn-sm" id="lobby-refresh" type="button">${icon('refresh')}<span>刷新</span></button>
@@ -440,6 +485,8 @@ function createLobbyPage(query) {
   let filter = GAME_ORDER.includes(rawFilter) ? rawFilter : 'all';
   let rooms = [];
   let status = 'connecting';
+  let onlineCount = 1;
+  let onlineNames = [];
   let watcher = null;
   let pageEl = null;
   let ageTimer = null;
@@ -454,7 +501,7 @@ function createLobbyPage(query) {
   function paintStatus() {
     if (!pageEl) return;
     const wrap = pageEl.querySelector('#lobby-pill-wrap');
-    if (wrap) wrap.innerHTML = lobbyStatusPill(status);
+    if (wrap) wrap.innerHTML = `${lobbyStatusPill(status)}${lobbyOnlineChip(onlineCount, onlineNames)}`;
   }
 
   function paint() {
@@ -462,9 +509,10 @@ function createLobbyPage(query) {
     paintStatus();
     const countEl = pageEl.querySelector('#lobby-count');
     if (countEl) {
+      const people = `<span class="games-lobby-count-online">${Math.max(1, onlineCount)} 人在线</span>`;
       countEl.innerHTML = rooms.length
-        ? `<b>${rooms.length}</b> 个房间正在等你`
-        : '现在还没有人开房';
+        ? `<b>${rooms.length}</b> 个房间正在等你 ${people}`
+        : `现在还没有人开房 · ${people}`;
     }
     const body = pageEl.querySelector('#lobby-body');
     if (!body) return;
@@ -523,6 +571,12 @@ function createLobbyPage(query) {
         onStatus(next) {
           status = next || 'connecting';
           paintStatus();
+        },
+        onOnline(count, names) {
+          onlineCount = Math.max(1, Number(count) || 1);
+          onlineNames = Array.isArray(names) ? names : [];
+          paintStatus();
+          paint();
         },
         onRooms(list) {
           rooms = Array.isArray(list) ? list : [];
