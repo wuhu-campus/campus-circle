@@ -1,10 +1,10 @@
-// 钱包：积分余额、微信充值（沙箱/真实可切换）、转账、购买装饰、收支流水、圈主发放
+// 钱包：积分余额、每日签到领积分、转账、购买装饰、收支流水、圈主发放
 
-import { icon, escapeHtml, toast, confirmDialog, fmtRelative, openModal } from '../ui.js';
+import { icon, escapeHtml, toast, confirmDialog, fmtRelative } from '../ui.js';
 import { api } from '../api.js';
 
 const KIND_LABEL = {
-  recharge: '微信充值',
+  checkin: '每日签到',
   transfer_in: '收到转账',
   transfer_out: '转出积分',
   unlock_out: '解锁付费帖',
@@ -17,7 +17,7 @@ const KIND_LABEL = {
 
 function txnsHtml(txns) {
   if (!txns || !txns.length) {
-    return `<div class="txn-empty">${icon('info')} 还没有任何积分流水，先充值或让同学转给你吧</div>`;
+    return `<div class="txn-empty">${icon('info')} 还没有任何积分流水，每天签到就能攒起来</div>`;
   }
   return `<ul class="txn-list">${txns.map((t) => {
     const plus = Number(t.delta) > 0;
@@ -43,47 +43,58 @@ export async function renderWallet(ctxArg, query = {}) {
   }
 
   const wallet = data.wallet || { balance: 0, unlimited: false, owned: [] };
-  const packages = data.packages || [];
   const decorations = data.decorations || [];
   const pinPlans = data.pinPlans || [];
-  const pay = data.pay || { configured: false };
-  const tab = query.tab === 'transfer' ? 'transfer' : query.tab === 'decor' ? 'decor' : query.tab === 'txns' ? 'txns' : 'recharge';
+  const checkin = data.checkin || { checkedToday: false, streak: 0, total: 0, nextPoints: 0, rules: {} };
+  const rules = checkin.rules || {};
+  const ckBase = Number(rules.base) || 5;
+  const ckStep = Number(rules.step) || 1;
+  const ckMax = Number(rules.streakMax) || 5;
+  const ckWeek = Number(rules.weekBonus) || 0;
+  const tomorrowPoints = ckBase + Math.min(checkin.streak, ckMax) * ckStep + ((checkin.streak + 1) % 7 === 0 ? ckWeek : 0);
+  const tab = query.tab === 'transfer' ? 'transfer' : query.tab === 'decor' ? 'decor' : query.tab === 'txns' ? 'txns' : 'checkin';
   const balanceText = wallet.unlimited ? '∞' : String(wallet.balance);
+  // 连签进度条：7 天一轮
+  const ckCycle = checkin.checkedToday ? ((checkin.streak - 1) % 7) + 1 : checkin.streak % 7;
 
   const html = `<div class="wallet-page">
     <header class="wallet-top">
       <a class="icon-btn" href="#/me" aria-label="返回我的">${icon('back')}</a>
-      <div class="wallet-top-title"><h1>我的钱包</h1><p>积分可用于解锁付费帖、购买个性装饰和定期置顶</p></div>
+      <div class="wallet-top-title"><h1>我的钱包</h1><p>积分靠签到赚，可用于解锁付费帖、买装饰和定期置顶</p></div>
     </header>
 
     <section class="wallet-hero">
       <div class="wh-label">${escapeHtml(data.wallet && data.wallet.name ? data.wallet.name : '积分')}余额</div>
-      <div class="wh-balance"><b id="wallet-balance">${balanceText}</b><span>${wallet.unlimited ? '圈主 · 无限积分' : '≈ ¥' + (Math.round((wallet.balance / (data.rate || 10)) * 100) / 100)}</span></div>
-      <div class="wh-rate">1 元 = ${data.rate || 10} 积分</div>
+      <div class="wh-balance"><b id="wallet-balance">${balanceText}</b><span>${wallet.unlimited ? '圈主 · 无限积分' : `签到 / 转账可继续累积`}</span></div>
+      <div class="wh-rate">每日签到 +${ckBase} 起，连签第 7 天 +${ckBase + Math.min(6, ckMax) * ckStep + ckWeek}</div>
     </section>
 
     <nav class="wallet-tabs" role="tablist">
-      <a class="wallet-tab ${tab === 'recharge' ? 'active' : ''}" href="#/wallet?tab=recharge">充值</a>
+      <a class="wallet-tab ${tab === 'checkin' ? 'active' : ''}" href="#/wallet?tab=checkin">签到</a>
       <a class="wallet-tab ${tab === 'transfer' ? 'active' : ''}" href="#/wallet?tab=transfer">转账</a>
       <a class="wallet-tab ${tab === 'decor' ? 'active' : ''}" href="#/wallet?tab=decor">装饰</a>
       <a class="wallet-tab ${tab === 'txns' ? 'active' : ''}" href="#/wallet?tab=txns">流水</a>
     </nav>
 
-    ${tab === 'recharge' ? `<section class="card wallet-sec">
-      <div class="ws-head"><h3>${icon('card')} 微信充值</h3><span class="ws-sub">${pay.configured ? '微信扫码支付' : '沙箱模式（未接入真实商户号）'}</span></div>
-      <div class="pkg-grid">
-        ${packages.map((p) => `<button type="button" class="pkg-card" data-pkg="${escapeHtml(p.id)}">
-          <b>${p.points}</b><span>积分${p.bonus ? `（含赠送 ${p.bonus}）` : ''}</span>
-          <i>¥${p.yuan}</i>
-        </button>`).join('')}
+    ${tab === 'checkin' ? `<section class="card wallet-sec">
+      <div class="ws-head"><h3>${icon('calendar')} 每日签到</h3><span class="ws-sub">连签越多，单日积分越多</span></div>
+      <div class="ck-hero ${checkin.checkedToday ? 'done' : ''}">
+        <div class="ck-main">
+          <b>${checkin.checkedToday ? '今日已签到' : '今天还没签到'}</b>
+          <span>${checkin.checkedToday ? `明天再来可领 ${tomorrowPoints} 积分` : `现在签到可领 ${checkin.nextPoints} 积分`}</span>
+        </div>
+        <button type="button" class="btn ${checkin.checkedToday ? 'btn-ghost' : 'btn-primary'} btn-sm" id="wallet-checkin" ${checkin.checkedToday ? 'disabled' : ''}>
+          ${checkin.checkedToday ? `${icon('check')}<span>已签到</span>` : `${icon('calendar')}<span>签到 +${checkin.nextPoints}</span>`}
+        </button>
       </div>
-      <div class="custom-row">
-        <label for="wallet-yuan">自定义金额</label>
-        <input id="wallet-yuan" type="number" min="1" max="2000" step="1" placeholder="例如 20">
-        <span class="unit">元</span>
-        <button type="button" class="btn btn-primary btn-sm" id="wallet-custom-pay">去支付</button>
+      <div class="ck-stats">
+        <span>连续签到 <b id="ck-streak">${checkin.streak}</b> 天</span>
+        <span>累计签到 <b>${checkin.total || 0}</b> 天</span>
       </div>
-      <p class="ws-tip">${icon('info')} ${pay.configured ? '扫码后积分为即时到账；未支付订单不会扣款。' : '当前未配置微信商户号：点「我已完成支付」即可模拟到账，用于联调。接真实支付需在云端配置 WECHAT_MCHID / WECHAT_APPID / WECHAT_API_V3_KEY / WECHAT_SERIAL_NO / WECHAT_PRIVATE_KEY。'}</p>
+      <div class="ck-dots" aria-hidden="true">
+        ${Array.from({ length: 7 }).map((_, i) => `<span class="ck-dot ${i < ckCycle ? 'on' : ''}"></span>`).join('')}
+      </div>
+      <p class="ws-tip">${icon('info')} 每天签到 +${ckBase} 积分，连签每多一天多 +${ckStep}（最多 +${ckMax * ckStep}），连签每满 7 天额外 +${ckWeek}。签到同时还会加经验升级。</p>
     </section>` : ''}
 
     ${tab === 'transfer' ? `<section class="card wallet-sec">
@@ -154,70 +165,36 @@ export async function renderWallet(ctxArg, query = {}) {
         if (el) el.textContent = w.unlimited ? '∞' : String(w.balance);
       };
 
-      // ---- 充值 ----
-      const payFlow = async (body) => {
-        const res = await api('/api/points/recharge', { method: 'POST', body });
-        const order = res.order || {};
-        const payUrl = res.qrText || order.payUrl || '';
-        const overlay = openModal(`
-          <div class="modal-head"><h3>${icon('card')} 微信支付</h3><button class="icon-btn" data-close aria-label="关闭">${icon('close')}</button></div>
-          <div class="modal-body wx-pay-body">
-            <p class="wx-amount">¥${(Number(order.amountCents) / 100).toFixed(2)} <span>到账 ${order.points} 积分</span></p>
-            ${payUrl
-              ? `<div class="wx-qr"><div class="wx-qr-text">${escapeHtml(payUrl)}</div><p>用微信扫描二维码完成支付（也可复制上面的支付链接）</p></div>`
-              : `<div class="wx-qr sandbox"><div class="wx-qr-fake">沙箱</div><p>未配置真实商户号，点击下方按钮模拟支付成功</p></div>`}
-            <p class="wx-tip">${escapeHtml(res.notice || '')}</p>
-            <button class="btn btn-primary" id="wx-paid">${icon('check')}<span>我已完成支付</span></button>
-            <button class="btn btn-ghost btn-sm" id="wx-cancel">稍后再付</button>
-          </div>`, { className: 'modal-sm' });
-        overlay.querySelector('#wx-cancel').addEventListener('click', () => {
-          overlay.querySelector('[data-close]').click();
-        });
-        overlay.querySelector('#wx-paid').addEventListener('click', async (e) => {
-          const btn = e.currentTarget;
-          btn.disabled = true;
-          btn.innerHTML = '<span class="spinner light"></span><span>确认中…</span>';
+      // ---- 签到领积分 ----
+      const ckBtn = page.querySelector('#wallet-checkin');
+      if (ckBtn) {
+        ckBtn.addEventListener('click', async () => {
+          if (ckBtn.disabled) return;
+          ckBtn.disabled = true;
+          const original = ckBtn.innerHTML;
+          ckBtn.innerHTML = '<span class="spinner light"></span><span>签到中…</span>';
           try {
-            const done = await api('/api/points/recharge/' + order.id + '/confirm', { method: 'POST' });
-            setBalance(done.wallet);
-            overlay.querySelector('[data-close]').click();
-            toast('充值成功，积分已到账 +' + (done.credited || order.points), 'success', 2800);
+            const res = await api('/api/checkin', { method: 'POST' });
+            setBalance(res.wallet);
+            if (res.alreadyChecked) {
+              toast('今天已经签到过啦，明天再来～', 'info');
+            } else {
+              const parts = [];
+              if (res.pointsGained) parts.push(`积分 +${res.pointsGained}`);
+              if (res.reward) parts.push(`经验 +${res.reward}`);
+              toast(`签到成功，${parts.join('、')}，已连续 ${res.streak} 天`, 'success', 3000);
+              if (res.levelUp && res.levelInfo) {
+                toast(`等级提升至 Lv.${res.levelInfo.level} · ${res.levelInfo.title}`, 'success', 3600);
+              }
+            }
+            if (res.user && ctxArg.state) ctxArg.state.user = res.user;
+            if (typeof ctxArg.updateSidebarUser === 'function') ctxArg.updateSidebarUser();
             ctxArg.refreshMe();
-            ctxArg.navigate('#/wallet?tab=txns');
+            ctxArg.navigate('#/wallet?tab=checkin');
           } catch (err) {
-            btn.disabled = false;
-            btn.innerHTML = icon('check') + '<span>我已完成支付</span>';
-            toast(err.message || '确认失败', 'error');
-          }
-        });
-      };
-
-      page.querySelectorAll('[data-pkg]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (btn.disabled) return;
-          btn.disabled = true;
-          try {
-            await payFlow({ packageId: btn.dataset.pkg });
-          } catch (err) {
-            toast(err.message || '下单失败', 'error');
-          } finally {
-            btn.disabled = false;
-          }
-        });
-      });
-
-      const customPay = page.querySelector('#wallet-custom-pay');
-      if (customPay) {
-        customPay.addEventListener('click', async () => {
-          const yuan = Math.trunc(Number(page.querySelector('#wallet-yuan').value) || 0);
-          if (yuan < 1) { toast('请输入至少 1 元', 'error'); return; }
-          customPay.disabled = true;
-          try {
-            await payFlow({ yuan });
-          } catch (err) {
-            toast(err.message || '下单失败', 'error');
-          } finally {
-            customPay.disabled = false;
+            ckBtn.disabled = false;
+            ckBtn.innerHTML = original;
+            toast(err.message || '签到失败，请稍后再试', 'error');
           }
         });
       }

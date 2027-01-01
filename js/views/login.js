@@ -31,7 +31,7 @@ export function renderLogin(errorMsg) {
         <div class="lf-item"><span>${icon('compose')}</span><div><b>帖子与文件库</b><small>分享日常动态，或上传课件资料供同学下载</small></div></div>
         <div class="lf-item"><span>${icon('grid')}</span><div><b>校园栏目</b><small>学习、资源、求助、挂失、交易、表白、其他</small></div></div>
         <div class="lf-item"><span>${icon('dice')}</span><div><b>桌游中心</b><small>象棋、五子棋直接开局，狼人杀等聚会发牌工具</small></div></div>
-        <div class="lf-item"><span>${icon('trophy')}</span><div><b>签到与我的库</b><small>每日签到升级，收藏、下载、历史统一收进我的库</small></div></div>
+        <div class="lf-item"><span>${icon('trophy')}</span><div><b>签到与我的库</b><small>每日签到领积分升经验，收藏、下载、历史统一收进我的库</small></div></div>
       </div>
     </section>
     <section class="login-panel">

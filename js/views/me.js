@@ -93,7 +93,7 @@ export async function renderMe(ctxArg, query = {}) {
     isMax: true,
   };
   const checkin = meRes.checkin || {
-    lastDate: '', streak: 0, total: 0, checkedToday: false, nextStreak: 1, nextReward: 10, dates: [],
+    lastDate: '', streak: 0, total: 0, checkedToday: false, nextStreak: 1, nextReward: 10, nextPoints: 5, dates: [],
   };
   const rules = Object.assign({ post: 10, file: 15, comment: 2, checkinBase: 10, checkinWeekBonus: 20 }, meRes.expRules || {});
 
@@ -176,20 +176,20 @@ export async function renderMe(ctxArg, query = {}) {
         <h3>${icon('calendar')} 每日签到</h3>
       </div>
       <button class="btn ${checkin.checkedToday ? 'btn-ghost checkin-done' : 'btn-primary'} btn-sm" id="me-checkin" type="button" ${checkin.checkedToday ? 'disabled' : ''}>
-        ${checkin.checkedToday ? `${icon('check')}<span>今日已签到</span>` : `${icon('calendar')}<span>签到 +${checkin.nextReward} 经验</span>`}
+        ${checkin.checkedToday ? `${icon('check')}<span>今日已签到</span>` : `${icon('calendar')}<span>签到 +${checkin.nextPoints} 积分</span>`}
       </button>
     </div>
     <div class="checkin-stats">
       <span>连续签到 <b>${checkin.streak}</b> 天</span>
       <span>累计签到 <b>${checkin.total}</b> 天</span>
-      <span class="checkin-tip">连续签到每满 7 天额外 +${rules.checkinWeekBonus} 经验</span>
+      <span class="checkin-tip">连签越多，单日积分越多（每满 7 天额外奖励）</span>
     </div>
     ${weekStripHtml(checkin)}
   </section>`;
 
   const levelCheckinHtml = `<div class="level-checkin-grid">${levelHtml}${checkinHtml}</div>`;
 
-  // 积分钱包入口：余额 + 充值 / 转账 / 我的装饰，圈主显示 ∞
+  // 积分钱包入口：余额 + 签到 / 转账 / 我的装饰，圈主显示 ∞
   const walletCardHtml = (u) => {
     const unlimited = u.unlimitedPoints === true;
     const balance = unlimited ? '∞' : String(Math.max(0, Number(u.points) || 0));
@@ -199,7 +199,7 @@ export async function renderMe(ctxArg, query = {}) {
       <div class="wallet-balance"><b>${balance}</b><span>积分${unlimited ? ' · 圈主无限' : ''}</span></div>
     </div>
     <div class="wallet-actions">
-      <a class="wallet-act" href="#/wallet"><span class="wa-ico">💰</span><b>充值</b><small>微信支付</small></a>
+      <a class="wallet-act" href="#/wallet?tab=checkin"><span class="wa-ico">📅</span><b>签到</b><small>每日领积分</small></a>
       <a class="wallet-act" href="#/wallet?tab=transfer"><span class="wa-ico">🔁</span><b>转账</b><small>给同学转积分</small></a>
       <a class="wallet-act" href="#/wallet?tab=decor"><span class="wa-ico">🎨</span><b>装饰</b><small>购买个性装扮</small></a>
       <a class="wallet-act" href="#/wallet?tab=txns"><span class="wa-ico">🧾</span><b>流水</b><small>收支明细</small></a>
@@ -586,7 +586,10 @@ export async function renderMe(ctxArg, query = {}) {
             if (res.alreadyChecked) {
               toast('今天已经签到过啦，明天再来吧～', 'info');
             } else {
-              toast(`签到成功，经验 +${res.reward}，已连续签到 ${res.streak} 天`, 'success', 3000);
+              const bits = [];
+              if (res.pointsGained) bits.push(`积分 +${res.pointsGained}`);
+              if (res.reward) bits.push(`经验 +${res.reward}`);
+              toast(`签到成功，${bits.join('、')}，已连续签到 ${res.streak} 天`, 'success', 3000);
               if (res.levelUp && res.levelInfo) {
                 toast(`等级提升至 Lv.${res.levelInfo.level} · ${res.levelInfo.title}`, 'success', 3800);
               }

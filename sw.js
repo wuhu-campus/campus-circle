@@ -1,4 +1,4 @@
-/* 校园圈 Service Worker：仅缓存静态壳资源，API/上传/WebSocket 始终走网络
+﻿/* 校园圈 Service Worker：仅缓存静态壳资源，API/上传/WebSocket 始终走网络
  *
  * 缓存策略（2027-01 提速改造）：
  *  - 页面导航：网络优先，但最多等 2.5 秒；超时/失败立刻用缓存里的 index.html，
@@ -9,7 +9,7 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v59';
+const CACHE = 'campus-circle-v60';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
@@ -105,15 +105,29 @@ self.addEventListener('fetch', (event) => {
   if (isBackendPath(url.pathname)) return;
   if (isDownloadPath(url.pathname)) return;
 
-  // 页面导航：网络优先，最多等 NAV_TIMEOUT_MS，超时用缓存（有缓存就不用干等）
+  // 页面导航：默认直接吐本地那份 HTML（秒开），后台静默拉新版覆盖。
+  // 之前是「网络优先 + 最多等 2.5 秒」，等于老用户每次打开都要先把 1KB 的 HTML
+  // 从跨境链路拉一遍（实测 TTFB 1.3 秒左右）才见到页面。回访本来就该是 0 等待。
+  // 加 BUILD 版本校验：一旦发版，本地 HTML 的 cc-build 与新版 SW 不一致，
+  // 就会退回网络优先，避免「旧 HTML 配新资源」的错配。
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const cached = await cache.match(INDEX_URL);
+      const cached = (await cache.match(INDEX_URL)) || (await cache.match(new URL('./', self.location.href).href));
       const network = fetch(req).then((res) => {
         cachePut(cache, INDEX_URL, res);
         return res;
       });
+      if (cached) {
+        try {
+          const html = await cached.clone().text();
+          const m = html.match(/name="cc-build" content="([^"]+)"/);
+          if (m && m[1] === BUILD) {
+            event.waitUntil(network.then(() => {}).catch(() => {}));
+            return cached;
+          }
+        } catch (_) { /* 读不出来就按老的网络优先走 */ }
+      }
       if (!cached) return network.catch(() => Response.error());
       return withTimeout(network, NAV_TIMEOUT_MS, () => cached);
     })());

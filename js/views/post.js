@@ -569,7 +569,7 @@ export async function renderDetail(ctxArg, id) {
       ${post.canUnlock
         ? `<button type="button" class="btn btn-primary paywall-btn" id="detail-unlock">${icon('key') || '🔑'}<span>支付 ${price} 积分解锁</span></button>`
         : `<button type="button" class="btn btn-primary paywall-btn" disabled id="detail-unlock">${icon('lock')}<span>积分不足，还差 ${Number(post.balanceShort) || price} 积分</span></button>`}
-      <a class="btn btn-ghost btn-sm paywall-recharge" href="#/wallet">去充值积分</a>
+      <a class="btn btn-ghost btn-sm paywall-recharge" href="#/wallet?tab=checkin">去签到领积分</a>
     </div>` : '';
 
   const html = `<div class="detail-page">
@@ -890,7 +890,7 @@ export async function renderDetail(ctxArg, id) {
               <b>${escapeHtml(String(p.days))} 天</b><span>${Number(p.points || p.price) || 0} 积分</span>
             </button>`).join('')}</div>
             <div class="pin-choose-actions">
-              <a class="btn btn-ghost" href="#/wallet?tab=recharge" data-close>去充值</a>
+              <a class="btn btn-ghost" href="#/wallet?tab=checkin" data-close>去签到领积分</a>
               <button type="button" class="btn btn-ghost" data-close>取消</button>
             </div>
           </div>`);
