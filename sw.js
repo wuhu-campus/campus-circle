@@ -56,6 +56,8 @@ const SHELL = [
   './js/games/tangping-rooms-engine.js',
   './js/games/tangping-draw-rooms.js',
   './js/games/tangping-stage-rooms.js',
+  './js/games/tangping-hunt-engine.js',
+  './js/games/tangping-hunt-stage.js',
   './js/games/shell.js',
   './js/games/room.js',
   './js/games/lobby.js',
