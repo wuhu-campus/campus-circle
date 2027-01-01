@@ -2,6 +2,7 @@
 
 import { icon, escapeHtml, toast } from '../ui.js';
 import { gamesTop, rulesDetails } from './common.js';
+import { aiLevelRowHtml, bindAiLevelRow, readAiLevel } from './ai-difficulty.js';
 
 export const ROWS = 10;
 export const COLS = 9;
@@ -468,10 +469,7 @@ export function rulesHtml() {
 
 export function render() {
   const state = newState();
-  try {
-    const savedDiff = localStorage.getItem('cc_chess_diff');
-    if (savedDiff && CHESS_DIFFICULTIES.some((d) => d.id === savedDiff)) state.difficulty = savedDiff;
-  } catch (e) { /* 忽略隐私模式下的存储异常 */ }
+  state.difficulty = readAiLevel('chess');
   const html = `<div class="games-page xq-page">
     ${gamesTop('中国象棋', '红先黑后 · 完整走法校验 · 双人 / 三档人机', '可玩')}
     <div class="xq-layout">
@@ -483,13 +481,7 @@ export function render() {
           </div>
           <span class="xq-mode-hint" id="xq-mode-hint"></span>
         </div>
-        <div class="xq-diff-row" id="xq-diff-row" hidden>
-          <span class="xq-diff-label">${icon('settings')} AI 难度</span>
-          <div class="gm-modes xq-diffs" role="group" aria-label="AI 难度">
-            ${CHESS_DIFFICULTIES.map((d) => `<button class="gm-mode xq-diff" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}
-          </div>
-          <span class="xq-diff-note" id="xq-diff-note"></span>
-        </div>
+        ${aiLevelRowHtml('chess')}
         <div class="xq-status-bar">
           <div class="xq-status-main">
             <span class="xq-turn-dot" id="xq-turn-dot"></span>
@@ -537,10 +529,8 @@ export function render() {
       const modeBtns = Array.from(page.querySelectorAll('.xq-mode'));
       const modeHintEl = page.querySelector('#xq-mode-hint');
       const modeNoteEl = page.querySelector('#xq-mode-note');
-      const diffRow = page.querySelector('#xq-diff-row');
-      const diffNoteEl = page.querySelector('#xq-diff-note');
-      const diffBtns = Array.from(page.querySelectorAll('.xq-diff'));
       const gridSvg = boardGridSvg();
+      const diff = bindAiLevelRow(page, 'chess', (level) => setDifficulty(level));
 
       function cancelAi() {
         if (state.aiTimer) {
@@ -594,10 +584,9 @@ export function render() {
         modeBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === state.mode));
         const cfg = findChessDifficulty(state.difficulty);
         const isAi = state.mode === 'ai';
-        // 难度行常显：双人模式下也能先把档位挑好，切到人机立刻生效
-        if (diffRow) diffRow.hidden = false;
-        diffBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.diff === state.difficulty));
-        if (diffNoteEl) diffNoteEl.textContent = isAi ? cfg.note : `${cfg.note}（切到人机模式后生效）`;
+        // 难度行常显（统一口径：对局页卡片顶部，模式行下方），双人模式下提示「切到人机后生效」
+        diff.show(true);
+        diff.sync(state.difficulty, { ai: isAi });
         if (modeHintEl) modeHintEl.textContent = isAi ? `你执红棋 · AI 执黑棋 · ${cfg.label}` : '同一设备轮流走棋';
         if (modeNoteEl) {
           modeNoteEl.innerHTML = isAi
@@ -763,7 +752,6 @@ export function render() {
         const cfg = findChessDifficulty(id);
         if (cfg.id === state.difficulty) return;
         state.difficulty = cfg.id;
-        try { localStorage.setItem('cc_chess_diff', cfg.id); } catch (e) { /* 忽略 */ }
         if (state.mode === 'ai' && !state.over && state.turn === BLACK) {
           scheduleAi();
         } else {
@@ -772,17 +760,10 @@ export function render() {
         toast(`AI 难度已切换为「${cfg.label}」：${cfg.note}`, 'info', 2000);
       }
 
-      function onDiffClick(e) {
-        const btn = e.target.closest('.xq-diff');
-        if (!btn) return;
-        setDifficulty(btn.dataset.diff);
-      }
-
       boardEl.addEventListener('click', onBoardClick);
       undoBtn.addEventListener('click', undo);
       restartBtn.addEventListener('click', restart);
       modeBtns.forEach((btn) => btn.addEventListener('click', onModeClick));
-      diffBtns.forEach((btn) => btn.addEventListener('click', onDiffClick));
 
       render();
     },

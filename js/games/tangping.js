@@ -257,6 +257,17 @@ export function render(opts = {}) {
             </button>
           </div>
         </div>
+        <div class="tp-setup-count tp-setup-diff">
+          <span class="tp-setup-label">难度</span>
+          <div class="tp-diff-row">
+            ${DIFFICULTY_ORDER.map((id) => {
+              const d = DIFFICULTIES[id];
+              return `<button class="tp-diff-btn${id === difficulty ? ' active' : ''}" data-diff="${id}" type="button">
+                <b>${d.label}</b><span>${d.hint}</span>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
         <div class="tp-setup-count">
           <span class="tp-setup-label">${hunt ? '同屏真人守床' : txt.label}</span>
           <div class="tp-count-row">${humanBtns.join('')}</div>
@@ -269,17 +280,6 @@ export function render(opts = {}) {
           <span class="tp-setup-label">每房床数</span>
           <div class="tp-count-row">${bedBtns.join('')}</div>
         </div>` : ''}
-        <div class="tp-setup-count tp-setup-diff">
-          <span class="tp-setup-label">难度</span>
-          <div class="tp-diff-row">
-            ${DIFFICULTY_ORDER.map((id) => {
-              const d = DIFFICULTIES[id];
-              return `<button class="tp-diff-btn${id === difficulty ? ' active' : ''}" data-diff="${id}" type="button">
-                <b>${d.label}</b><span>${d.hint}</span>
-              </button>`;
-            }).join('')}
-          </div>
-        </div>
         <div class="tp-setup-preview">${preview}</div>
         <div class="tp-setup-actions">
           <button class="btn btn-primary" id="tp-start" type="button">${icon('play')}<span>${startLabel}</span></button>

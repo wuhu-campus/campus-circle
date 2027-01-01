@@ -362,9 +362,9 @@ export function render() {
         undoBtn.disabled = state.history.length === 0;
         modeBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === state.mode));
         const cfg = findAiLevel('gomoku', state.level);
-        // 难度行常显：双人模式下也能先把档位挑好，切到人机立刻生效
+        // 难度行常显（与其他单机桌游同一位置：模式行下方、棋盘之前）
         diff.show(true);
-        diff.sync(state.level);
+        diff.sync(state.level, { ai: state.mode === 'ai' });
         hintEl.innerHTML = state.mode === 'ai'
           ? `${icon('info')} 人机模式：你执黑棋先行，AI 执白棋（当前${cfg.label}：${cfg.note}）；悔棋一次会回退到你的回合。`
           : `${icon('info')} 双人模式：黑棋先行，双方轮流点击棋盘落子（已选${cfg.label}：${cfg.note}，切到人机后生效）。`;

@@ -10,27 +10,30 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v67';
+const CACHE = 'campus-circle-v70';
 // 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
 // 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
-const BUILD = '20270101f';
+const BUILD = '20270101h';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
-// 预缓存只放「启动必需」的十几个文件（约 110KB gzip）。
-// 之前把 60 个文件、近 1MB 的桌游引擎全塞进 install：首次访问时页面正在加载，
-// 后台又抢一遍带宽，手机上就表现为「首页已经出来了，但滚动、点按都发涩」。
-// 其余模块交给下面的运行时缓存：第一次用到才下载，之后同样离线可用。
-const SHELL = [
+// 预缓存分两批（2027-01-01 第三轮提速）：
+//   CORE 是启动必需的最小集合，install 里立刻缓存，保证「装完就能离线打开」；
+//   REST 是登录页/首页之后的其余十个文件，等页面主线程空闲、由 app.js 发
+//   {type:'prefetch-rest'} 消息后再补——首次访问时它们不再和首屏抢跨境带宽。
+// 两批合起来仍是原来那 19 个文件；任何一批里单个文件失败都不会让整份预缓存作废。
+const CORE_SHELL = [
   './',
   './index.html',
   './css/styles.css',
-  './css/qq-theme.css',
-  './css/polish.css',
   './js/config.js',
   './js/runtime-config.js',
-  './js/realtime.js',
   './js/app.js',
+];
+const REST_SHELL = [
+  './css/qq-theme.css',
+  './css/polish.css',
+  './js/realtime.js',
   './js/api.js',
   './js/ui.js',
   './js/context.js',
@@ -43,14 +46,22 @@ const SHELL = [
   './manifest.webmanifest',
 ];
 
+// 逐个 add 并吞掉单文件失败：某个资源 404 也不会让整份预缓存作废
+function precache(urls) {
+  return caches.open(CACHE)
+    .then((cache) => Promise.all(urls.map((url) => cache.add(url).catch(() => {}))))
+    .catch(() => {});
+}
+
 self.addEventListener('install', (event) => {
-  // 逐个 add 并吞掉单文件失败：某个资源 404 也不会让整份预缓存作废
-  event.waitUntil(
-    caches.open(CACHE)
-      .then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => {}))))
-      .then(() => self.skipWaiting())
-      .catch(() => {})
-  );
+  event.waitUntil(precache(CORE_SHELL).then(() => self.skipWaiting()).catch(() => {}));
+});
+
+// 页面空闲时会发这条消息，把剩余文件补进缓存（离线可用性不减，只是推迟到不挡首屏的时候）
+self.addEventListener('message', (event) => {
+  const data = event && event.data;
+  if (!data || data.type !== 'prefetch-rest') return;
+  event.waitUntil(precache(REST_SHELL));
 });
 
 self.addEventListener('activate', (event) => {

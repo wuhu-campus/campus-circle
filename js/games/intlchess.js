@@ -2,6 +2,7 @@
 
 import { icon, escapeHtml, toast } from '../ui.js';
 import { gamesTop, rulesDetails } from './common.js';
+import { aiLevelRowHtml, bindAiLevelRow, readAiLevel } from './ai-difficulty.js';
 
 export const SIZE = 8;
 export const WHITE = 'w';
@@ -708,14 +709,10 @@ export function rulesHtml() {
 export function render() {
   const state = newGame();
   state.mode = 'pvp';
-  state.difficulty = 'normal';
   state.past = [];
   state.selected = null;
   state.legalMoves = [];
-  try {
-    const saved = localStorage.getItem('cc_intlchess_diff');
-    if (saved && INTL_DIFFICULTIES.some((d) => d.id === saved)) state.difficulty = saved;
-  } catch (e) { /* 忽略隐私模式下的存储异常 */ }
+  state.difficulty = readAiLevel('intlchess');
 
   const html = `<div class="games-page ic-page">
     ${gamesTop('国际象棋', '8×8 标准棋盘 · 王车易位 / 吃过路兵 / 升变 · 双人 / 三档人机', '可玩')}
@@ -728,13 +725,7 @@ export function render() {
           </div>
           <span class="ic-mode-hint" id="ic-mode-hint"></span>
         </div>
-        <div class="ic-diff-row" id="ic-diff-row" hidden>
-          <span class="ic-diff-label">${icon('settings')} AI 难度</span>
-          <div class="gm-modes ic-diffs" role="group" aria-label="AI 难度">
-            ${INTL_DIFFICULTIES.map((d) => `<button class="gm-mode ic-diff" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}
-          </div>
-          <span class="ic-diff-note" id="ic-diff-note"></span>
-        </div>
+        ${aiLevelRowHtml('intlchess')}
         <div class="ic-status-bar">
           <div class="ic-status-main">
             <span class="ic-turn-dot" id="ic-turn-dot"></span>
@@ -779,9 +770,7 @@ export function render() {
       const modeBtns = Array.from(page.querySelectorAll('.ic-mode'));
       const modeHintEl = page.querySelector('#ic-mode-hint');
       const modeNoteEl = page.querySelector('#ic-mode-note');
-      const diffRow = page.querySelector('#ic-diff-row');
-      const diffNoteEl = page.querySelector('#ic-diff-note');
-      const diffBtns = Array.from(page.querySelectorAll('.ic-diff'));
+      const diff = bindAiLevelRow(page, 'intlchess', (level) => setDifficulty(level));
       const gravesHost = page.querySelector('#ic-graves-host');
 
       function cancelAi() {
@@ -847,9 +836,9 @@ export function render() {
         modeBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === state.mode));
         const cfg = findIntlDifficulty(state.difficulty);
         const isAi = state.mode === 'ai';
-        if (diffRow) diffRow.hidden = !isAi;
-        diffBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.diff === state.difficulty));
-        if (diffNoteEl) diffNoteEl.textContent = cfg.note;
+        // 难度行常显（与其他单机桌游同一位置：模式行下方、棋盘之前）
+        diff.show(true);
+        diff.sync(state.difficulty, { ai: isAi });
         if (modeHintEl) modeHintEl.textContent = isAi ? `你执白 · AI 执黑 · ${cfg.label}` : '同一设备轮流走棋';
         if (modeNoteEl) {
           modeNoteEl.innerHTML = isAi
@@ -976,7 +965,6 @@ export function render() {
         const cfg = findIntlDifficulty(id);
         if (cfg.id === state.difficulty) return;
         state.difficulty = cfg.id;
-        try { localStorage.setItem('cc_intlchess_diff', cfg.id); } catch (e) { /* 忽略 */ }
         if (state.mode === 'ai' && !state.over && state.turn === BLACK) scheduleAi();
         else paint();
         toast(`AI 难度已切换为「${cfg.label}」：${cfg.note}`, 'info', 2000);
@@ -986,7 +974,6 @@ export function render() {
       undoBtn.addEventListener('click', undo);
       restartBtn.addEventListener('click', restart);
       modeBtns.forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
-      diffBtns.forEach((btn) => btn.addEventListener('click', () => setDifficulty(btn.dataset.diff)));
 
       paint();
     },

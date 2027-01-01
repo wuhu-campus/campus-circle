@@ -569,6 +569,7 @@ export function render() {
     ${gamesTop('斗地主', '经典三人扑克 · 1 名玩家 + 2 名 AI · 三档难度', '可玩')}
     <div class="ddz-layout">
       <section class="card ddz-table-card">
+        ${aiLevelRowHtml('doudizhu')}
         <div class="ddz-table">
           <div class="ddz-seat ddz-seat-left" id="ddz-seat-1"></div>
           <div class="ddz-seat ddz-seat-right" id="ddz-seat-2"></div>
@@ -589,7 +590,6 @@ export function render() {
             <div class="ddz-hand" id="ddz-hand" aria-label="你的手牌"></div>
           </div>
         </div>
-        ${aiLevelRowHtml('doudizhu', { hidden: false })}
         <div class="ddz-actions" id="ddz-actions"></div>
         <p class="games-note" id="ddz-hint">${icon('info')} 点击手牌选择，再点击「出牌」；不确定时可以用「提示」。</p>
       </section>
@@ -1003,7 +1003,7 @@ export function render() {
           ? state.log.map((line) => `<li class="ddz-log-item">${escapeHtml(line)}</li>`).join('')
           : '<li class="ddz-log-empty">还没有记录，快开始对局吧～</li>';
         el.round.textContent = `第 ${state.round} 局`;
-        diff.sync(state.level);
+        diff.sync(state.level, { ai: true });
       }
 
       el.hand.addEventListener('click', onHandClick);

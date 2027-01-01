@@ -148,8 +148,8 @@ export function render() {
     ${gamesTop('掼蛋', '四人两副牌 · 你与对家搭档 vs 两位 AI · 三档难度', '可玩')}
     <div class="gd-layout">
       <section class="card gd-table-card">
+        ${aiLevelRowHtml('guandan')}
         <div class="gd-hud" id="gd-hud"></div>
-        ${aiLevelRowHtml('guandan', { hidden: false })}
         <div class="gd-table">
           <div class="gd-seat gd-seat-top" id="gd-seat-2"></div>
           <div class="gd-seat gd-seat-left" id="gd-seat-3"></div>
@@ -620,7 +620,7 @@ export function render() {
           ? state.log.map((line) => `<li class="gd-log-item">${escapeHtml(line)}</li>`).join('')
           : '<li class="gd-log-empty">还没有记录，快开始对局吧～</li>';
         el.round.textContent = `第 ${state.round} 局`;
-        diff.sync(state.level);
+        diff.sync(state.level, { ai: true });
       }
 
       el.hand.addEventListener('click', onHandClick);
