@@ -6,7 +6,7 @@
 export const LOCAL_PACKAGE = {
   version: '2027-01-01',
   fileName: 'campus-circle-local-20270101.zip',
-  sizeText: '约 922KB',
+  sizeText: '约 1.0MB',
   node: '20 或更高',
   port: 3000,
 };
