@@ -8,11 +8,13 @@ import {
   newState, updateTangping, applyTangpingAction, decideTangpingAiAction, rulesHtml,
 } from './tangping-engine.js';
 import { tangpingLayoutHtml, mountTangpingStage } from './tangping-stage.js';
+import { DIFFICULTIES, DIFFICULTY_ORDER, difficultyLabel } from './tangping-difficulty.js';
 
 function snapshotOf(state) {
   return {
     phase: state.phase,
     outcome: state.outcome,
+    difficulty: state.difficulty,
     night: state.night,
     prep: state.prep,
     gold: state.gold,
@@ -23,13 +25,11 @@ function snapshotOf(state) {
     slots: state.slots.map((s) => ({ id: s.id, x: s.x, y: s.y, tower: s.tower ? { ...s.tower } : null })),
     ghosts: state.ghosts.map((g) => ({ ...g })),
     beams: state.beams.map((b) => ({ ...b })),
-    spawnLeft: state.spawnLeft,
-    spawnTimer: state.spawnTimer,
-    spawnedThisWave: state.spawnedThisWave,
-    totalThisWave: state.totalThisWave,
+    pushed: state.pushed,
     killed: state.killed,
     totalKills: state.totalKills,
-    escaped: state.escaped,
+    bossHpScale: state.bossHpScale,
+    bossAtkScale: state.bossAtkScale,
     time: state.time,
     paused: state.paused,
     shake: state.shake,
@@ -56,8 +56,9 @@ export function createTangpingOnline(opts = {}) {
   let stage = null;
   let stageMounted = false;
   let prevSnapPhase = '';
+  let difficulty = 'normal';
 
-  const state = newState();
+  const state = newState({ difficulty });
 
   function mySeat() {
     if (!room || !lobby) return -1;
@@ -74,6 +75,7 @@ export function createTangpingOnline(opts = {}) {
       canStart: seatRoom.canStart(),
       hostUid,
       allowBots: true,
+      difficulty,
     };
   }
 
@@ -170,6 +172,20 @@ export function createTangpingOnline(opts = {}) {
       return `<div class="online-seat-card">${seatChipHtml(occ, { isMe, badge, sub })}</div>`;
     }).join('');
     const unseated = !isHost && mySeat() < 0;
+    const diff = DIFFICULTIES[difficulty] || DIFFICULTIES.normal;
+    const diffBlock = isHost
+      ? `<div class="tp-setup-count tp-setup-diff">
+          <span class="tp-setup-label">难度（房主选择，开局后全场统一）</span>
+          <div class="tp-diff-row">
+            ${DIFFICULTY_ORDER.map((id) => {
+              const d = DIFFICULTIES[id];
+              return `<button class="tp-diff-btn${id === difficulty ? ' active' : ''}" data-diff="${id}" data-online-diff="${id}" type="button">
+                <b>${d.label}</b><span>${d.hint}</span>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>`
+      : `<p class="online-seat-summary">${icon('info')}<span>难度：${difficultyLabel(difficulty)} · ${diff.desc}（由房主选择）</span></p>`;
     const controls = isHost
       ? `<button class="btn btn-ghost btn-sm" id="tp-online-botfill" type="button">${icon('bot')}<span>${lobby.botFill ? '空位人机守夜助手：开' : '空位人机守夜助手：关'}</span></button>
          <button class="btn btn-primary" id="tp-online-start" type="button"${lobby.canStart ? '' : ' disabled'}>${icon('play')}<span>开始守夜</span></button>`
@@ -180,12 +196,13 @@ export function createTangpingOnline(opts = {}) {
           <span class="eyebrow">WAITING ROOM</span>
           <h2>躺平发育房间 · 合作守夜</h2>
           <p>${isHost
-            ? '最多 4 人一起合作守夜：房主运行模拟并控制暂停 / 重开，所有真人队友都可以建造与升级；空位可由 AI 守夜助手自动建塔与升级。'
-            : '你已进入房间，房主开始后即可一起建造炮台、减速塔并升级房门与床。房主负责暂停与重开。'}</p>
+            ? '最多 4 人一起合作守夜：全场只有一只猎梦，它一间房一间房地砸，血量不够会缩回裂隙回血，打到它血空为止。房主运行模拟、选难度并控制暂停 / 重开，所有真人队友都可以建造与升级。'
+            : '你已进入房间，房主开始后即可一起建造炮台、减速塔并升级房门与床。全场只有一只猎梦，难度由房主统一选择。'}</p>
         </div>
         <div class="online-seat-grid four">${seats}</div>
         <p class="online-seat-summary">${icon('users')}<span>${seatSummaryText(lobby.seats, lobby.seats.length)}</span></p>
         ${unseated ? '<p class="online-warn">房间已满，当前暂时观战；有人离开后可补位。</p>' : ''}
+        ${diffBlock}
         <div class="online-lobby-controls">${controls}</div>
       </section>
       <section class="card">${rulesDetails('躺平发育 · 玩法速查', rulesHtml(), true)}</section>
@@ -272,15 +289,15 @@ export function createTangpingOnline(opts = {}) {
       },
       onRestart() {
         if (!isHost) return;
-        Object.assign(state, newState());
+        Object.assign(state, newState({ difficulty }));
         if (stage) stage.resetUi();
         if (stage) stage.refresh();
         broadcastState();
-        toast('游戏已重置，新的守夜开始', 'success', 1600);
+        toast('游戏已重置，新的一轮开始', 'success', 1600);
       },
       onAgain() {
         if (!isHost) return;
-        Object.assign(state, newState());
+        Object.assign(state, newState({ difficulty }));
         if (stage) stage.resetUi();
         if (stage) stage.refresh();
         broadcastState();
@@ -320,7 +337,7 @@ export function createTangpingOnline(opts = {}) {
       toast('还需要至少一名玩家或开启人机助手', 'info', 1800);
       return;
     }
-    Object.assign(state, newState());
+    Object.assign(state, newState({ difficulty }));
     phase = 'playing';
     destroyStage();
     stageMounted = false;
@@ -330,7 +347,7 @@ export function createTangpingOnline(opts = {}) {
     broadcastLobby();
     broadcastState();
     startTimers();
-    toast('守夜开始！点击建造位建造炮塔，守住 6 夜', 'success', 2000);
+    toast(`守夜开始！难度「${difficultyLabel(difficulty)}」，把猎梦打死才算赢`, 'success', 2000);
   }
 
   function backToLobby() {
@@ -338,7 +355,7 @@ export function createTangpingOnline(opts = {}) {
     clearRunTimers();
     destroyStage();
     phase = 'lobby';
-    Object.assign(state, newState());
+    Object.assign(state, newState({ difficulty }));
     publish();
   }
 
@@ -427,6 +444,16 @@ export function createTangpingOnline(opts = {}) {
     if (e.target.closest('#tp-online-start')) { if (conn.isHost) startGame(); return; }
     if (e.target.closest('#tp-online-botfill')) { if (conn.isHost) toggleBotFill(); return; }
     if (e.target.closest('#tp-online-lobby')) { if (conn.isHost) backToLobby(); return; }
+    const diffBtn = e.target.closest('[data-online-diff]');
+    if (diffBtn) {
+      if (!conn.isHost || phase !== 'lobby') return;
+      const next = diffBtn.dataset.onlineDiff;
+      if (next === difficulty) return;
+      difficulty = next;
+      publish();
+      render();
+      return;
+    }
   }
 
   function resetConnState() {
@@ -442,7 +469,7 @@ export function createTangpingOnline(opts = {}) {
     lastLobbySeq = 0;
     lastStateSeq = 0;
     prevSnapPhase = '';
-    Object.assign(state, newState());
+    Object.assign(state, newState({ difficulty }));
   }
 
   function onConnection(conn) {

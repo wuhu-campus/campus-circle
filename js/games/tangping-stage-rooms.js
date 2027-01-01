@@ -6,19 +6,19 @@ import {
   W, H, TOTAL_NIGHTS, TOWER_DEFS, rulesHtml,
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
   towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
-  doorUpgradeCost, bedUpgradeCost, doorRebuildCost,
+  doorUpgradeCost, bedUpgradeCost, doorRebuildCost, bossOf,
 } from './tangping-rooms-engine.js';
 import { drawMultiScene } from './tangping-draw-rooms.js';
 
 export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText = '' } = {}) {
   const bots = mode === 'bots';
   const note = noteText || (bots
-    ? '你是 1 号床，AI 室友会自己建塔升级。点击自己房间的空位建造，别人的房间不能操作。'
-    : '2~4 人共用这台设备：点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
+    ? '全场只有一只猎梦在砸房，你是 1 号床，AI 室友会自己建塔升级。点击自己房间的空位建造，别人的房间不能操作。'
+    : '2~4 人共用这台设备：全场只有一只猎梦，它一间房一间房地砸。点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
   return `<div class="tp-layout">
     <section class="card tp-main-card">
       <div class="tp-hud" id="tp-hud">
-        <div class="tp-hud-item"><span>夜晚</span><b id="tp-night">1 / ${TOTAL_NIGHTS}</b></div>
+        <div class="tp-hud-item"><span>轮次</span><b id="tp-night">第 1 轮</b></div>
         <div class="tp-hud-item tp-hud-gold"><span>金币</span><b id="tp-gold">0</b></div>
         <div class="tp-hud-item"><span>产币</span><b id="tp-income">+0/秒</b></div>
         <div class="tp-hud-item"><span>房门</span><b id="tp-door">0 / 0</b></div>
@@ -43,10 +43,10 @@ export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText =
       <section class="card tp-tip-card">
         <h3>${icon('sparkles')} 小提示</h3>
         <ul class="tp-tips">
-          <li>每人一间房，炮台只打自己那条通道，隔壁房的猛鬼要他自己处理。</li>
-          <li>开局 132 金币：先摆两座炮台，再把床升到 2 级让产币滚起来。</li>
+          <li>全场只有一只猎梦，它一间房一间房砸过去；炮台够得到的都能开火，隔壁房的火力也能帮上忙。</li>
+          <li>开局 162 金币：先摆两座炮台，再把床升到 2 级让产币滚起来。</li>
           <li>点一下自己那一列的空位就能建造；点「X号房」可以切换正在看的房间。</li>
-          <li>谁的床先被拆谁就出局，剩下的人继续守，撑到第 6 夜天亮全队算赢。</li>
+          <li>它血掉到三成就爬回顶部回血，每被击退一轮每间房都有金币奖励；只有把它打死才全队算赢。</li>
         </ul>
       </section>
       ${tipHtml}
@@ -208,7 +208,7 @@ export function mountMultiStage(opts) {
   function summaryHtml() {
     return state.rooms.map((r) => {
       const tag = r.alive ? '守住' : '出局';
-      return `<li><i style="background:${r.color}"></i><b>${r.name}</b> ${r.isAI ? '（AI）' : ''} · ${tag} · 击退 ${r.totalKills ?? 0}</li>`;
+      return `<li><i style="background:${r.color}"></i><b>${r.name}</b> ${r.isAI ? '（AI）' : ''} · ${tag} · 门 Lv.${r.doorLevel} 床 Lv.${r.bedLevel}</li>`;
     }).join('');
   }
 
@@ -226,13 +226,13 @@ export function mountMultiStage(opts) {
     const me = state.rooms[0];
     const selfOut = me && !me.alive;
     const title = win
-      ? (selfOut ? '你出局了 · 室友撑到了天亮' : '全宿舍躺平到天亮！')
-      : '这一夜没顶住';
+      ? (selfOut ? '你出局了 · 室友把猎梦打死了' : '全宿舍把猎梦打死了！')
+      : '所有床都被拆了';
     const desc = win
       ? (selfOut
-        ? `你的床先被拆了，但宿舍还守住了全部 ${TOTAL_NIGHTS} 个夜晚，合计击退 ${state.totalKills} 只猛鬼。`
-        : `撑过了全部 ${TOTAL_NIGHTS} 个夜晚，合计击退 ${state.totalKills} 只猛鬼。`)
-      : `坚持到第 ${state.night} 夜，合计击退 ${state.totalKills} 只猛鬼。`;
+        ? `你的床先被拆了，但室友一路撑到第 ${state.night} 轮，把猎梦打死（全场击退它 ${state.pushed} 次）。`
+        : `一路撑到第 ${state.night} 轮才把猎梦打死，中途把它打退回血 ${state.pushed} 次。`)
+      : `撑到第 ${state.night} 轮，全场把它打退回血 ${state.pushed} 次，最后一间房也没扛住。`;
     el.overlay.hidden = false;
     el.overlay.innerHTML = `<div class="tp-overlay-card ${win ? 'win' : 'lose'}">
       <span class="tp-overlay-emoji">${win ? (selfOut ? '😴' : '🌅') : '💀'}</span>
@@ -251,7 +251,7 @@ export function mountMultiStage(opts) {
   function updateDom() {
     const room = activeRoom();
     if (room && el.night) {
-      el.night.textContent = `${state.night} / ${TOTAL_NIGHTS}`;
+      el.night.textContent = `第 ${state.night} 轮`;
       el.gold.textContent = String(Math.floor(room.gold));
       el.income.textContent = `+${bedIncome(room.bedLevel).toFixed(1)}/秒`;
       el.door.textContent = `${Math.ceil(Math.max(0, room.doorHp))} / ${doorMaxHp(room.doorLevel)}`;
@@ -277,8 +277,15 @@ export function mountMultiStage(opts) {
         el.phaseChip.textContent = `准备 ${Math.ceil(Math.max(0, state.prep))}s`;
         el.phaseChip.className = 'tp-phase-chip prep';
       } else if (state.phase === 'wave') {
-        const left = state.ghosts.length;
-        el.phaseChip.textContent = `第 ${state.night} 夜 · 场上猛鬼 ${left}`;
+        const boss = bossOf(state);
+        if (!boss) {
+          el.phaseChip.textContent = `第 ${state.night} 轮`;
+        } else if (boss.state === 'retreat' || boss.state === 'heal') {
+          el.phaseChip.textContent = `第 ${state.night} 轮 · 猎梦缩回去回血 ${Math.max(0, Math.round((boss.hp / boss.maxHp) * 100))}%`;
+        } else {
+          const room = state.rooms[boss.roomId];
+          el.phaseChip.textContent = `第 ${state.night} 轮 · 猎梦 ${Math.max(0, Math.round((boss.hp / boss.maxHp) * 100))}%${room ? ` · 在砸${room.name}的房` : ''}`;
+        }
         el.phaseChip.className = 'tp-phase-chip wave';
       } else {
         el.phaseChip.textContent = state.outcome === 'win' ? '守夜成功' : '防线失守';

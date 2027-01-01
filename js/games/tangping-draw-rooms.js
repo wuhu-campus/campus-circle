@@ -2,6 +2,7 @@
 // 单房（联机）仍走 tangping-draw.js 的经典场景，这里只负责 2~4 人同屏的分列宿舍。
 import { W, H, doorMaxHp, bedMaxHp, gunRange, slowRange } from './tangping-rooms-engine.js';
 import { TP_SPRITES as S } from './tangping-draw.js';
+import { bossTier } from './tangping-boss.js';
 
 const {
   sprite, blit, blitAt, rrPath, grad, rg, label, drawBar,
@@ -313,21 +314,45 @@ export function drawMultiScene(ctx, state) {
     drawSlotsOf(ctx, state, room);
   }
 
-  // 猛鬼
+  // 猎梦（全场只有这一只）
   const gs = Math.max(0.6, Math.min(0.86, rooms[0].geom.colW / 320));
   for (const g of state.ghosts) {
-    const wob = Math.sin(t * 4.6 + g.wobble) * 3.2;
+    const isBoss = !!g.boss;
+    const wob = Math.sin(t * 4.6 + g.wobble) * 2.4;
     const bx = g.x + wob;
     const by = g.y;
-    const tier = ghostTierFor(state.night, g.maxHp);
+    const tier = isBoss ? bossTier(g.level || state.night) : ghostTierFor(state.night, g.maxHp);
     const variant = Math.floor((g.wobble * 10) % 3);
     const spr = ghostSprite(tier, variant, g.flash > 0);
-    const bob = Math.sin(t * 3 + g.wobble) * 2;
-    blitAt(ctx, spr, bx, by - 26 * gs + bob, 64 * gs, 80 * gs);
+    const bob = Math.sin(t * 3 + g.wobble) * 1.4;
+    const healing = g.state === 'heal' || g.state === 'retreat';
+    const fw = 92 * gs;
+    const fh = 116 * gs;
+    if (healing) {
+      const glow = ctx.createRadialGradient(bx, by - 34 * gs, 6, bx, by - 34 * gs, 58 * gs);
+      glow.addColorStop(0, 'rgba(167,139,250,0.45)');
+      glow.addColorStop(1, 'rgba(167,139,250,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(bx, by - 34 * gs, 58 * gs, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    blitAt(ctx, spr, bx, by - 34 * gs + bob, fw, fh, 0, healing ? 0.86 : 1);
     const ratio = Math.max(0, g.hp / g.maxHp);
-    drawBar(ctx, bx - 16 * gs, by - 60 * gs + bob, 32 * gs, 4 * gs, ratio, {
+    const bw = 92 * gs;
+    const bxp = bx - bw / 2;
+    const byp = by - 34 * gs - fh / 2 - 14 + bob;
+    if (isBoss) {
+      ctx.fillStyle = 'rgba(2,6,23,0.72)';
+      rrPath(ctx, bxp - 2, byp - 2, bw + 4, 11, 5);
+      ctx.fill();
+    }
+    drawBar(ctx, bxp, byp, bw, isBoss ? 7 : 4, ratio, {
       low: ratio <= 0.25, mid: ratio <= 0.5,
     });
+    if (isBoss) {
+      label(ctx, `猎梦 Lv.${g.level || state.night}${healing ? ' · 回血中' : ''}`, bx, byp - 11, healing ? '#c4b5fd' : '#e9d5ff', 10);
+    }
   }
 
   // 炮线

@@ -3,21 +3,52 @@
 import { icon, escapeHtml, toast, avatarHtml } from '../ui.js';
 import { emptyState } from '../components.js';
 import { gamesTop } from '../games/common.js';
-import { createGameShell } from '../games/shell.js';
 import { copyText, normalizeRoomCode } from '../games/room.js';
 import { watchLobby, gameMeta, GAME_ORDER, roomAgeText } from '../games/lobby.js';
-import { render as renderChess } from '../games/chess.js';
-import { render as renderGomoku } from '../games/gomoku.js';
-import { render as renderDoudizhu } from '../games/doudizhu.js';
-import { render as renderGuandan } from '../games/guandan.js';
-import { render as renderTangping } from '../games/tangping.js';
-import { renderParty, PARTY_CONFIGS } from '../games/party.js';
-import { createGomokuOnline } from '../games/gomoku-online.js';
-import { createChessOnline } from '../games/chess-online.js';
-import { createDoudizhuOnline } from '../games/doudizhu-online.js';
-import { createGuandanOnline } from '../games/guandan-online.js';
-import { createTangpingOnline } from '../games/tangping-online.js';
-import { createPartyOnline } from '../games/party-online.js';
+
+// ---------------------------------------------------------------------------
+// 棋牌引擎按需加载
+// 原来这里把 6 款游戏的线下版 + 6 个联机版全部静态 import：只是打开「桌游中心」这张卡片列表，
+// 也要先下载完 762KB / 38 个模块的棋牌规则代码，手机上首屏要等好几秒。
+// 现在每款游戏都写成 () => import(...)，点进具体游戏（或选到联机模式）才拉对应模块。
+// ---------------------------------------------------------------------------
+const GAME_SPECS = {
+  chess: {
+    title: '中国象棋',
+    subtitle: '红先黑后 · 完整走法校验 · 双人 / 简单人机',
+    local: () => import('../games/chess.js'),
+    online: () => import('../games/chess-online.js'),
+    createOnline: (mod, code) => mod.createChessOnline({ initialCode: code }),
+  },
+  gomoku: {
+    title: '五子棋',
+    subtitle: '15×15 标准棋盘 · 双人 / 简单人机',
+    local: () => import('../games/gomoku.js'),
+    online: () => import('../games/gomoku-online.js'),
+    createOnline: (mod, code) => mod.createGomokuOnline({ initialCode: code }),
+  },
+  doudizhu: {
+    title: '斗地主',
+    subtitle: '经典三人扑克 · 1 人 + 2 AI',
+    local: () => import('../games/doudizhu.js'),
+    online: () => import('../games/doudizhu-online.js'),
+    createOnline: (mod, code) => mod.createDoudizhuOnline({ initialCode: code }),
+  },
+  guandan: {
+    title: '掼蛋',
+    subtitle: '四人两副牌 · 你与对家搭档 vs 两位 AI',
+    local: () => import('../games/guandan.js'),
+    online: () => import('../games/guandan-online.js'),
+    createOnline: (mod, code) => mod.createGuandanOnline({ initialCode: code }),
+  },
+  tangping: {
+    title: '躺平发育',
+    subtitle: '多人分房塔防 · 线下同屏 / 人机 / 联机',
+    local: () => import('../games/tangping.js'),
+    online: () => import('../games/tangping-online.js'),
+    createOnline: (mod, code) => mod.createTangpingOnline({ initialCode: code }),
+  },
+};
 
 const GAME_CARDS = [
   {
@@ -296,43 +327,34 @@ function hubHtml() {
   </div>`;
 }
 
-function localShell(gameId, initialRoom) {
-  const subtitleMap = {
-    chess: '红先黑后 · 完整走法校验 · 双人 / 简单人机',
-    gomoku: '15×15 标准棋盘 · 双人 / 简单人机',
-    doudizhu: '经典三人扑克 · 1 人 + 2 AI',
-    guandan: '四人两副牌 · 你与对家搭档 vs 两位 AI',
-    tangping: '多人分房塔防 · 线下同屏 / 人机 / 联机',
+async function localShell(gameId, initialRoom) {
+  const spec = GAME_SPECS[gameId];
+  // 外壳 + 线下引擎 + 联机引擎并行下载，三者都到位再渲染模式选择页
+  const [shellMod, localMod, onlineMod] = await Promise.all([
+    import('../games/shell.js'),
+    spec.local(),
+    spec.online(),
+  ]);
+  const localInfo = {
+    title: '线下 / 本机模式',
+    desc: gameId === 'tangping'
+      ? '本机同屏：开局前先选玩法与人数——竞争各守一间房、合作几个人挤一张多人床共享金币、猎梦则是你当猎梦者去拆 AI 宿舍的床；真人和 AI 可以任意搭配。'
+      : '不需要网络，直接在本机开局；可本机同屏或切换人机对战。',
+    bullets: gameId === 'tangping'
+      ? ['竞争 / 合作多人床 / 猎梦反向塔防 三种玩法', '真人与 AI 人数自选（合计 1~4）', '无需等待好友']
+      : (gameId === 'doudizhu' || gameId === 'guandan'
+        ? ['本机与 AI 对战', '完整规则判定', '无需等待好友']
+        : ['面对面同屏游玩', '可切换简单人机', '无需等待好友']),
+    icon: 'users',
   };
-  const titleMap = {
-    chess: '中国象棋', gomoku: '五子棋', doudizhu: '斗地主', guandan: '掼蛋', tangping: '躺平发育',
-  };
-  const renderLocal = {
-    chess: renderChess,
-    gomoku: renderGomoku,
-    doudizhu: renderDoudizhu,
-    guandan: renderGuandan,
-    tangping: renderTangping,
-  };
-  return createGameShell({
+  return shellMod.createGameShell({
     gameId,
-    title: titleMap[gameId],
-    subtitle: subtitleMap[gameId],
+    title: spec.title,
+    subtitle: spec.subtitle,
     tag: '线下',
     allowBots: true,
-    localInfo: {
-      title: '线下 / 本机模式',
-      desc: gameId === 'tangping'
-        ? '本机同屏：开局前先选玩法与人数——竞争各守一间房、合作几个人挤一张多人床共享金币、猎梦则是你当猎梦者去拆 AI 宿舍的床；真人和 AI 可以任意搭配。'
-        : '不需要网络，直接在本机开局；可本机同屏或切换人机对战。',
-      bullets: gameId === 'tangping'
-        ? ['竞争 / 合作多人床 / 猎梦反向塔防 三种玩法', '真人与 AI 人数自选（合计 1~4）', '无需等待好友']
-        : (gameId === 'doudizhu' || gameId === 'guandan'
-          ? ['本机与 AI 对战', '完整规则判定', '无需等待好友']
-          : ['面对面同屏游玩', '可切换简单人机', '无需等待好友']),
-      icon: 'users',
-    },
-    bots: gameId === 'tangping' ? () => renderLocal[gameId]({ mode: 'bots' }) : null,
+    localInfo,
+    bots: gameId === 'tangping' ? () => localMod.render({ mode: 'bots' }) : null,
     botsInfo: {
       title: '人机室友模式',
       desc: '默认 1 位真人 + 2 位 AI 室友，开局就是「竞争」各守一间房；进场后还能换玩法，改成合作多人床或加真人。',
@@ -351,27 +373,23 @@ function localShell(gameId, initialRoom) {
             : ['房间码邀请好友', '空位可人机补齐', '离房自动转 AI'])),
       icon: 'link',
     },
-    local: () => renderLocal[gameId](),
-    online: ({ initialCode }) => {
-      const make = {
-        chess: () => createChessOnline({ initialCode }),
-        gomoku: () => createGomokuOnline({ initialCode }),
-        doudizhu: () => createDoudizhuOnline({ initialCode }),
-        guandan: () => createGuandanOnline({ initialCode }),
-        tangping: () => createTangpingOnline({ initialCode }),
-      };
-      return make[gameId]();
-    },
+    local: () => localMod.render(),
+    online: ({ initialCode }) => spec.createOnline(onlineMod, initialCode),
     initialRoom: initialRoom || '',
   });
 }
 
-function partyShell(gameId, initialRoom) {
-  const cfg = PARTY_CONFIGS[gameId];
+async function partyShell(gameId, initialRoom) {
+  const [shellMod, partyMod, onlineMod] = await Promise.all([
+    import('../games/shell.js'),
+    import('../games/party.js'),
+    import('../games/party-online.js'),
+  ]);
+  const cfg = partyMod.PARTY_CONFIGS[gameId];
   const modeText = cfg.modes
     ? cfg.modes.map((m) => `${m.label} ${m.min}-${m.max} 人`).join(' / ')
     : `${cfg.min}-${cfg.max} 人`;
-  return createGameShell({
+  return shellMod.createGameShell({
     gameId,
     title: cfg.title,
     subtitle: `${modeText} · 线下传阅 / 联机私发（不提供人机）`,
@@ -390,8 +408,8 @@ function partyShell(gameId, initialRoom) {
       bullets: ['仅真人玩家加入', '身份私发到个人', '不提供人机'],
       icon: 'link',
     },
-    local: () => renderParty(gameId),
-    online: ({ initialCode }) => createPartyOnline(gameId, { initialCode }),
+    local: () => partyMod.renderParty(gameId),
+    online: ({ initialCode }) => onlineMod.createPartyOnline(gameId, { initialCode }),
     initialRoom: initialRoom || '',
   });
 }
@@ -610,8 +628,9 @@ export async function renderGames(ctx, id, query) {
   }
   if (LOBBY_IDS.has(key)) return createLobbyPage(query);
   const initialRoom = query && query.room ? String(query.room) : '';
-  if (PLAYABLE_IDS.has(key)) return localShell(key, initialRoom);
-  if (PARTY_IDS.has(key)) return partyShell(key, initialRoom);
+  // 进到具体桌游才下载对应引擎；未收录的 id 直接走「不存在」，不再白拉一堆模块
+  if (PLAYABLE_IDS.has(key)) return await localShell(key, initialRoom);
+  if (PARTY_IDS.has(key)) return await partyShell(key, initialRoom);
   return {
     html: `<div class="games-page">
       ${gamesTop('未找到桌游', '这个桌游可能已经下架，或链接输入有误')}

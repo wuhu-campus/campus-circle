@@ -104,6 +104,81 @@ export function bedIncomeFor(state, level = state ? state.bedLevel : 1) {
   return bedIncome(level) * scale;
 }
 
+// ---------- 合作 · 一房多床（每人一张床、各自金币） ----------
+export const COOP_BEDS_MAX = 4;
+
+// 房间里 N 张床并排放：床数越多床越小，保证都在门内地板上
+export function coopBedLayout(count) {
+  const n = Math.max(1, Math.min(COOP_BEDS_MAX, Math.round(count) || 1));
+  const w = n === 1 ? 208 : n === 2 ? 178 : n === 3 ? 150 : 128;
+  const h = n === 1 ? 100 : n === 2 ? 88 : n === 3 ? 72 : 62;
+  const gap = 12;
+  const total = n * w + (n - 1) * gap;
+  const left = W / 2 - total / 2;
+  return Array.from({ length: n }, (_, i) => ({ x: left + w / 2 + i * (w + gap), y: 458, w, h }));
+}
+
+// 多床模式的建造位：全部上移到床位上方，避免和床叠在一起
+export function coopSlotLayout() {
+  const xs = [150, 300, 500, 650];
+  const ys = [330, 390];
+  const out = [];
+  for (const y of ys) for (const x of xs) out.push({ id: out.length + 1, x, y, r: 24 });
+  return out;
+}
+
+export function bedMaxOf(state, bed) {
+  return bedMaxHp(bed ? bed.level : 1);
+}
+
+export function bedIncomeOf(state, bed) {
+  return bedIncome(bed ? bed.level : 1);
+}
+
+export function aliveBeds(state) {
+  if (!state || !state.beds) return [];
+  return state.beds.filter((b) => b.occupied && b.alive);
+}
+
+// 当前钱包：多床模式按「当前操作床位」；老的单床/联机模式仍是共用一个 gold
+export function walletBedOf(state, by) {
+  if (!state || !state.beds) return null;
+  const idx = by == null ? (state.activeBed || 0) : Number(by);
+  const bed = state.beds[idx];
+  if (bed && bed.occupied && bed.alive) return bed;
+  return aliveBeds(state)[0] || null;
+}
+
+export function walletGoldOf(state, by) {
+  if (!state || !state.beds) return state ? state.gold : 0;
+  const bed = walletBedOf(state, by);
+  return bed ? bed.gold : 0;
+}
+
+function spendGoldFrom(state, by, amount) {
+  if (!state.beds) {
+    if (state.gold < amount) return false;
+    state.gold -= amount;
+    return true;
+  }
+  const bed = walletBedOf(state, by);
+  if (!bed || bed.gold < amount) return false;
+  bed.gold -= amount;
+  return true;
+}
+
+function gainGoldTo(state, by, amount) {
+  if (!state.beds) {
+    state.gold += amount;
+    return;
+  }
+  if (by == null) aliveBeds(state).forEach((b) => { b.gold += amount; });
+  else {
+    const bed = walletBedOf(state, by);
+    if (bed) bed.gold += amount;
+  }
+}
+
 // 当前这一轮猎梦该有的身板（画面与 HUD 都读这里）
 export function bossStatsFor(state, round = state ? state.night : 1) {
   return bossStats({

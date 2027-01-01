@@ -312,3 +312,33 @@ img.profile-avatar { background: #e9ebf5; }
 .login-aux{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin-top:10px;font-size:12.5px;color:#94a3b8}
 .login-aux a{color:#2563eb;text-decoration:none;font-weight:600}
 .login-aux-sep{color:#cbd5e1}
+
+/* ==========================================================================
+   10. 滚动与渲染性能（2027-01 提速）
+   —— 移动端的「卡」大多不是 JS 慢，而是滚动时每帧都在重绘画布：
+   毛玻璃 backdrop-filter 挂在固定/吸顶元素（底部导航、吸顶栏）上时，浏览器要先采样它背后的
+   内容再做一次高斯模糊，滚动过程中等于每帧重算一次。这里在移动端换成等效的纯色底
+   （原本就是 0.9 以上的不透明，肉眼几乎看不出差别），滚动时这条导航只需要合成一次。
+   ========================================================================== */
+@media (max-width: 1023.98px) {
+  .bottom-nav,
+  .mobile-top,
+  .detail-top,
+  .pz-top,
+  .modal-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .bottom-nav { background: var(--card); }
+  .mobile-top,
+  .detail-top,
+  .pz-top { background: var(--bg); }
+  .modal-overlay { background: rgba(18, 22, 40, 0.58); }
+}
+
+/* 氛围粒子：投影和发光贴图会随每个粒子一起重绘，小屏上关掉，动画本身保留 */
+@media (max-width: 640px) {
+  .fx-petals .fx-p { filter: none; }
+  .fx-snow .fx-p,
+  .fx-stars .fx-p { text-shadow: none; }
+}

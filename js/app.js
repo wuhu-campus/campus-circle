@@ -10,14 +10,32 @@ import { state, ctx } from './context.js';
 import { emptyState } from './components.js';
 import { renderLogin, bindLogin } from './views/login.js';
 import { renderHome } from './views/home.js';
-import { renderDetail, openComposer } from './views/post.js';
-import { renderChats } from './views/chat.js';
-import { renderMe } from './views/me.js';
-import { renderUser } from './views/user.js';
-import { renderPersonalize } from './views/personalize.js';
-import { renderWallet } from './views/wallet.js';
-import { renderAdmin } from './views/admin.js';
-import { renderDownload } from './views/download.js';
+
+// 视图按路由懒加载
+// 原来 10 个 views 全是静态 import，等于「打开首页就要先下完聊天/详情/我的/钱包/后台」——
+// 首屏 18 个模块 313KB（gzip 约 100KB），弱网下要多等好几轮往返。
+// 现在只有启动必需的登录页（未登录）与首页（已登录）静态引入，其余在点到对应路由时才 import。
+const VIEW_LOADERS = {
+  post: () => import('./views/post.js'),
+  chat: () => import('./views/chat.js'),
+  me: () => import('./views/me.js'),
+  user: () => import('./views/user.js'),
+  personalize: () => import('./views/personalize.js'),
+  wallet: () => import('./views/wallet.js'),
+  admin: () => import('./views/admin.js'),
+  download: () => import('./views/download.js'),
+};
+const viewModules = new Map();
+function loadView(name) {
+  if (!viewModules.has(name)) viewModules.set(name, VIEW_LOADERS[name]());
+  return viewModules.get(name);
+}
+// 发布面板在左下角「发布内容」按钮里，点的时候再下载详情页模块
+function openComposerLazy(opts = {}) {
+  loadView('post')
+    .then((mod) => mod.openComposer(opts))
+    .catch((err) => toast('发布面板加载失败：' + ((err && err.message) || '请重试'), 'error'));
+}
 // 桌游模块（棋类、斗地主、掼蛋、躺平发育、聚会身份局 + 各联机版）体积约 400KB，
 // 首页/聊天/我的都用不到，改成进入桌游路由时再动态 import，首屏少下这一大坨。
 let gamesModulePromise = null;
@@ -181,7 +199,7 @@ function buildShell() {
       } else if (currentRoute && currentRoute.name === 'me' && currentRoute.query.tab === 'files') {
         opts.kind = 'file';
       }
-      openComposer(opts);
+      openComposerLazy(opts);
     });
   }
   updateSidebarUser();
@@ -409,33 +427,51 @@ async function renderRoute() {
         view = await gamesMod.renderGames(ctx, route.id, route.query);
         break;
       }
-      case 'post':
-        view = await renderDetail(ctx, route.id);
+      case 'post': {
+        const mod = await loadView('post');
+        view = await mod.renderDetail(ctx, route.id);
         break;
-      case 'chats':
-        view = await renderChats(ctx, '');
+      }
+      case 'chats': {
+        const mod = await loadView('chat');
+        view = await mod.renderChats(ctx, '');
         break;
-      case 'chat':
-        view = await renderChats(ctx, route.id);
+      }
+      case 'chat': {
+        const mod = await loadView('chat');
+        view = await mod.renderChats(ctx, route.id);
         break;
-      case 'me':
-        view = await renderMe(ctx, route.query);
+      }
+      case 'me': {
+        const mod = await loadView('me');
+        view = await mod.renderMe(ctx, route.query);
         break;
-      case 'user':
-        view = await renderUser(ctx, route.id);
+      }
+      case 'user': {
+        const mod = await loadView('user');
+        view = await mod.renderUser(ctx, route.id);
         break;
-      case 'personalize':
-        view = await renderPersonalize(ctx);
+      }
+      case 'personalize': {
+        const mod = await loadView('personalize');
+        view = await mod.renderPersonalize(ctx);
         break;
-      case 'wallet':
-        view = await renderWallet(ctx, route.query);
+      }
+      case 'wallet': {
+        const mod = await loadView('wallet');
+        view = await mod.renderWallet(ctx, route.query);
         break;
-      case 'admin':
-        view = await renderAdmin(ctx, route.query);
+      }
+      case 'admin': {
+        const mod = await loadView('admin');
+        view = await mod.renderAdmin(ctx, route.query);
         break;
-      case 'download':
-        view = await renderDownload(ctx);
+      }
+      case 'download': {
+        const mod = await loadView('download');
+        view = await mod.renderDownload(ctx);
         break;
+      }
       default:
         navigate('#/home');
         return;
@@ -718,7 +754,7 @@ ctx.refreshMe = refreshMe;
 ctx.refreshCategories = refreshCategories;
 ctx.refreshConversations = refreshConversations;
 ctx.logout = logout;
-ctx.openComposer = openComposer;
+ctx.openComposer = openComposerLazy;
 ctx.updateNavBadges = updateNavBadges;
 ctx.updateSidebarUser = updateSidebarUser;
 
@@ -790,7 +826,7 @@ async function boot() {
   });
   let meNetworkError = false;
   let meStatus = 0;
-  const meTask = api('/api/me', { silent: true, retries: 2 }).catch((err) => {
+  const meTask = api('/api/me', { silent: true, cacheMs: 15000, persist: true, retries: 2 }).catch((err) => {
     meStatus = (err && err.status) || 0;
     meNetworkError = !meStatus;
     return null;

@@ -16,15 +16,58 @@
   <!-- 预连接后端：首屏第一个接口就省掉 DNS + TLS 握手（约 0.3–1 秒） -->
   <link rel="preconnect" href="https://jgplogdkqglnntiwixio.supabase.co" crossorigin>
   <link rel="dns-prefetch" href="https://jgplogdkqglnntiwixio.supabase.co">
-  <link rel="stylesheet" href="./css/styles.css">
-  <link rel="stylesheet" href="./css/qq-theme.css">
-  <link rel="stylesheet" href="./css/polish.css?v=8">
-  <!-- games.css（58KB）只在进桌游页时才由 app.js 按需插入，不阻塞首屏 -->
+  <!-- 启动画面关键样式内联：三份外链 CSS 共约 267KB，落地前先按品牌样式把启动页画出来，
+       不再出现「白底黑字闪一下再变蓝」的跳变，首帧即有东西看 -->
+  <style>
+    html, body { margin: 0; background: #f4f6fc; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      color: #18213d;
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .boot-screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    .boot-screen h1 { margin: 0; font-size: 24px; letter-spacing: 3px; }
+    .boot-school { margin: -6px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 1.6px; color: #8993ad; }
+    .brand-mark {
+      width: 42px; height: 42px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 50%; overflow: hidden;
+      background: radial-gradient(circle at 32% 26%, #21409c, #061238 78%);
+      box-shadow: 0 6px 16px -6px rgba(22, 53, 143, 0.65), 0 0 0 2px rgba(22, 53, 143, 0.14);
+    }
+    .brand-mark-lg { width: 56px; height: 56px; }
+    .brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .loading-box { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 28px 12px; color: #8993ad; font-size: 14px; }
+    .spinner {
+      width: 18px; height: 18px; flex: none; display: inline-block; border-radius: 50%;
+      border: 2.5px solid rgba(99, 102, 241, 0.22); border-top-color: #16358f;
+      animation: cc-boot-spin 0.7s linear infinite;
+    }
+    @keyframes cc-boot-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  </style>
+  <!-- 首屏依赖的模块提前拉起：ES 模块默认是「下一层 import 解析完才发请求」的瀑布流，
+       预加载后这 9 个文件在 HTML 解析阶段就并发下载，弱网下能省 2–3 个往返 -->
+  <link rel="modulepreload" href="./js/config.js">
+  <link rel="modulepreload" href="./js/api.js">
+  <link rel="modulepreload" href="./js/ui.js">
+  <link rel="modulepreload" href="./js/context.js">
+  <link rel="modulepreload" href="./js/components.js">
+  <link rel="modulepreload" href="./js/realtime.js">
+  <link rel="modulepreload" href="./js/download-info.js">
+  <link rel="modulepreload" href="./js/views/login.js">
+  <link rel="modulepreload" href="./js/views/home.js">
+  <link rel="preload" href="./icons/school-emblem.png" as="image">
+  <link rel="stylesheet" href="./css/styles.css?v=20270101">
+  <link rel="stylesheet" href="./css/qq-theme.css?v=20270101">
+  <link rel="stylesheet" href="./css/polish.css?v=20270101">
+  <!-- games.css（80KB）只在进桌游页时才由 app.js 按需插入，不阻塞首屏 -->
 </head>
 <body data-route="boot">
   <div id="app">
     <div class="boot-screen">
-      <span class="brand-mark brand-mark-lg"><img src="./icons/school-emblem.png" alt="芜湖一中校徽"></span>
+      <span class="brand-mark brand-mark-lg"><img src="./icons/school-emblem.png" alt="芜湖一中校徽" width="56" height="56"></span>
       <h1>芜湖一中校园圈</h1>
       <p class="boot-school">芜湖一中 · 始于 1765</p>
       <div class="loading-box"><span class="spinner"></span><span>正在进入芜湖一中校园圈…</span></div>

@@ -26,14 +26,14 @@ import { huntLayoutHtml, mountHuntStage } from './tangping-hunt-stage.js';
 const MODE_TEXT = {
   versus: {
     title: '竞争 · 各守一床',
-    desc: '每人一间宿舍房，各花各的金币、各守各的门；谁的床先被拆谁就出局，剩下的人继续守到天亮。',
+    desc: '每人一间宿舍房，各花各的金币、各守各的门；全场只有一只猎梦在砸房，它一间一间地拆，谁的床先被拆谁就出局，剩下的人继续守。',
     sub: '竞争 · 各守一间房',
     label: '这一局几个真人玩',
     tag: '竞争',
   },
   coop: {
     title: '合作 · 多人床',
-    desc: '几个人挤在同一张床上，共用一个金币池、一起铺塔；床被拆就是全员失败，撑到第 6 夜天亮一起赢。',
+    desc: '几个人挤在同一张床上，共用一个金币池、一起铺塔；猎梦只有一只，血量不够就缩回裂隙回血，撑到它被打死才算赢，床被拆就是全员失败。',
     sub: '合作 · N 人同床',
     label: '床上挤几个真人',
     tag: '合作',
@@ -95,8 +95,8 @@ function defendersFor(hd, ha) {
 function coopRulesHtml(crew) {  return `<ul class="rules-list">
     <li><b>合作 · 多人床：</b>${crew} 个人躺在同一张床上，共用一个金币池——谁点建造都从同一个钱包里花钱，所以别抢着乱建。</li>
     <li><b>床更厚：</b>每多 1 个人，多人床血量上限 +55%、产币速度 +32%（1 级床 ${crew} 人约 ${Math.round(215 * (1 + 0.55 * (crew - 1)))} 血）。</li>
-    <li><b>鬼更多：</b>同一条走廊要扛 ${crew} 个人的量——每多 1 人，每夜猛鬼数量 +42%、血量 +18%，所以塔要比单人局铺得更满。</li>
-    <li><b>输赢一致：</b>床被拆了就全员失败，守住 ${TOTAL_NIGHTS} 个夜晚大家一起躺平到天亮。</li>
+    <li><b>只有一只猎梦：</b>不再是一夜涌来一群——全场就一只猎梦，血量掉到 18% 会缩回顶部裂隙回血，回满再换条道更凶地来，轮次没有上限。</li>
+    <li><b>输赢：</b>把猎梦血打空就赢；床被它拆光就全员失败，中间没有「撑到天亮」这种保底。</li>
     <li><b>操作：</b>所有人都可以点任何建造位；点已有建筑可升级；房门与多人床的升级在下方按钮。</li>
     <li><b>AI 室友：</b>选了几位 AI，他们就会用自己的冷却节奏自动建塔、升床、补门。</li>
   </ul>`;
@@ -196,17 +196,17 @@ export function render(opts = {}) {
         ? [
           `多人床 ${totalSeat()} 人：血量上限 ${Math.round(215 * (1 + 0.55 * (totalSeat() - 1)))}，产币 +${(2.78 * (1 + 0.32 * (totalSeat() - 1))).toFixed(1)}/秒，开局 ${132 + 18 * (totalSeat() - 1)} 金币。`,
           '金币是共享的：先一起把两座炮台铺在门口，再一起升床，别各建各的。',
-          '这一夜涌来的猛鬼按人数变多，塔没铺满 4~5 座之前不要急着升门。',
+          '全场只有一只猎梦，轮次没有上限：塔铺满 4~5 座、追着它打，别给它缩回去回血的时间。',
         ]
         : (humans === 1 && aiCount === 0
           ? [
             '单人挑战：你一个人守一间宿舍房，开局 106 金币，先把两座炮台铺在门口走廊。',
             '单人局没有队友帮忙，金币优先给炮台，床升到 2 级再考虑补减速塔。',
-            '撑过第 6 夜天亮就算通关；想加人可以点「换玩法/人数」回来改。',
+            '全场只有一只猎梦，轮次无尽：把它血量打空才算通关，中途它掉到 18% 会回去回血。',
           ]
           : [
             `每人一间房：真人 ${humans} 位${aiCount ? ` + ${aiCount} 位 AI 室友` : ''}，各自的金币、炮台、房门和床互不共用。`,
-            '谁的床被拆谁就出局，撑过第 6 夜天亮就算全队赢。',
+            '全场只有一只猎梦，它一间房一间房地砸；谁的床被拆谁就出局，剩下的人接着守。',
             '点一下自己那一列的空位就能建造，点「X号房」可切换正在看的房间。',
           ]);
     tips.push(`难度「${difficultyLabel(difficulty)}」：${DIFFICULTIES[difficulty].desc}`);
@@ -349,13 +349,13 @@ export function render(opts = {}) {
     rootEl.innerHTML = `<div class="games-page tp-page">
       ${gamesTop('躺平发育 · 合作多人床', `合作 · ${crew} 人同床 · ${difficultyLabel(difficulty)}`, '可玩')}
       ${tangpingLayoutHtml({
-        note: `${crew} 个人挤一张多人床、共用一个金币池：床被拆就全员失败，守住 ${TOTAL_NIGHTS} 夜一起天亮胜利。`,
+        note: `${crew} 个人挤一张多人床、共用一个金币池：全场只有一只猎梦，把它血打空就赢，床被拆就全员失败。`,
         hudExtraHtml: `<div class="tp-hud-item"><span>同床</span><b>${crew} 人</b></div>`,
         rulesHtmlText: coopRulesHtml(crew),
         tips: [
           '金币是共享的，谁点建造都花同一个钱包：先一起铺两座炮台，再一起升床。',
-          '多人床血量上限比单人高很多，先把产币滚起来，夜里才补得起塔。',
-          '鬼是按人数加量的，塔没铺满之前别急着把金币全砸在门上。',
+          '多人床血量上限比单人高很多，但猎梦每次回血都会变得更凶，拖不得。',
+          '它掉到 18% 血会缩回顶部裂隙——全力输出那几秒，别让它回满。',
         ],
       })}
     </div>`;
@@ -382,14 +382,14 @@ export function render(opts = {}) {
       },
       onRestart() {
         startGame();
-        toast('新的一夜开始了', 'success', 1500);
+        toast('新的一轮开始了', 'success', 1500);
       },
       onAgain() {
         startGame();
       },
       onOutcome(outcome) {
         if (outcome === 'win') {
-          toast(`${crew} 人一起躺平到天亮！`, 'success', 3000);
+          toast(`${crew} 人把猎梦打死了！`, 'success', 3000);
         } else {
           toast('多人床被拆了……下次多铺两座炮台', 'error', 3000);
         }
@@ -404,7 +404,7 @@ export function render(opts = {}) {
     state = newState({ players, mode, difficulty });
     const note = solo
       ? '单人挑战：这是你唯一的一间房，点圆形空位建造，金币只属于你，床被拆就结束。'
-      : `真人和 AI 各守一间房（共 ${players.length} 间）：点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。`;
+      : `真人和 AI 各守一间房（共 ${players.length} 间）：全场只有一只猎梦轮流砸房，点自己那一列的空位建造，金币各房独立。`;
     rootEl.innerHTML = `<div class="games-page tp-page">
       ${gamesTop('躺平发育 · 竞争分房', `竞争 · ${players.length} 间房 · ${difficultyLabel(difficulty)}`, '可玩')}
       ${multiLayoutHtml({ mode, note })}
@@ -428,17 +428,17 @@ export function render(opts = {}) {
       },
       onRestart() {
         startGame();
-        toast('新的一夜开始了', 'success', 1500);
+        toast('新的一轮开始了', 'success', 1500);
       },
       onAgain() {
         startGame();
       },
       onOutcome(outcome) {
         if (outcome === 'win') {
-          toast('全宿舍躺平到天亮！', 'success', 3000);
+          toast('猎梦被打死了，全宿舍安全！', 'success', 3000);
         } else {
           const alive = state.rooms.filter((r) => r.alive).length;
-          toast(alive ? '有人撑到了最后，但这一夜还是没顶住' : '全宿舍的床都被拆了……', 'error', 3000);
+          toast(alive ? '活下来的房间也没守住最后一间……' : '全宿舍的床都被拆了……', 'error', 3000);
         }
       },
     });

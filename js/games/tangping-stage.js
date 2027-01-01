@@ -9,7 +9,7 @@ import {
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
   towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
   doorUpgradeCost, bedUpgradeCost, doorRebuildCost, dist,
-  bedMaxHpFor, bedIncomeFor,
+  bedMaxHpFor, bedIncomeFor, bossOf,
 } from './tangping-engine.js';
 import { drawTangpingScene } from './tangping-draw.js';
 
@@ -25,7 +25,7 @@ export function tangpingLayoutHtml({
   return `<div class="tp-layout">
     <section class="card tp-main-card">
       <div class="tp-hud" id="tp-hud">
-        <div class="tp-hud-item"><span>夜晚</span><b id="tp-night">1 / ${TOTAL_NIGHTS}</b></div>
+        <div class="tp-hud-item"><span>轮次</span><b id="tp-night">第 1 轮</b></div>
         <div class="tp-hud-item tp-hud-gold"><span>金币</span><b id="tp-gold">70</b></div>
         <div class="tp-hud-item"><span>产币</span><b id="tp-income">+2.2/秒</b></div>
         <div class="tp-hud-item"><span>房门</span><b id="tp-door">260 / 260</b></div>
@@ -51,10 +51,10 @@ export function tangpingLayoutHtml({
         <h3>${icon('sparkles')} 小提示</h3>
         <ul class="tp-tips">
           ${(tips && tips.length ? tips : [
-            '开局先把 2 座炮台摆在门口走廊两侧，再把床升到 2 级，产币才滚得起来。',
-            '减速塔放在两座炮台射程重叠的地方，猛鬼会在火力圈里多挨好几枪。',
-            '房门掉到七成就补一级，比被攻破后再花金币重装划算得多。',
-            '每守住一夜房门自动回 25% 上限，前几夜少掉血，后面就越打越轻松。',
+            '全场只有一只猎梦，开局先把 2 座炮台摆在门口两侧，再把床升到 2 级，产币才滚得起来。',
+            '它的血打到三成就掉头爬回去补血，撤退那段路还在挨枪——火力够猛就能在它爬到裂隙前收掉。',
+            '每把它打退一轮都会给一笔击退奖励，轮次越靠后给得越多，别把金币全砸在门上。',
+            '房门掉到七成就补一级；它一旦开始啃床，床血掉得比你补门快得多。',
           ]).map((t) => `<li>${t}</li>`).join('')}
         </ul>
       </section>
@@ -192,14 +192,14 @@ export function mountTangpingStage(opts) {
     lastOverlayKey = key;
     el.overlay.hidden = false;
     const crew = state.coop ? (state.sleepers || []).length : 0;
-    const winTitle = state.coop ? `${crew} 人躺平到天亮！` : '成功躺平到天亮！';
-    const loseTitle = state.coop ? `${crew} 人同床被拆了` : '床被猛鬼拆了';
+    const winTitle = state.coop ? `${crew} 人把猎梦打死了！` : '猎梦被打死了！';
+    const loseTitle = state.coop ? `${crew} 人的床被拆了` : '床被猎梦拆了';
     const winDesc = state.coop
-      ? `一张多人床挤着 ${crew} 个人，撑过全部 ${TOTAL_NIGHTS} 个夜晚，一起击退了 ${state.totalKills} 只猛鬼。`
-      : `成功守住了全部 ${TOTAL_NIGHTS} 个夜晚，累计击退 ${state.totalKills} 只猛鬼。`;
+      ? `一张多人床挤着 ${crew} 个人，一路撑到第 ${state.night} 轮才把它打死，中途把它打退回血 ${state.pushed} 次。`
+      : `一路撑到第 ${state.night} 轮，终于把猎梦打死，中途把它打退回血 ${state.pushed} 次。`;
     const loseDesc = state.coop
-      ? `多人床没能撑住，坚持到第 ${state.night} 夜，合计击退 ${state.totalKills} 只猛鬼。多铺两座炮台、早点升床会更稳。`
-      : `坚持到了第 ${state.night} 夜，累计击退 ${state.totalKills} 只猛鬼。`;
+      ? `多人床没能撑住，坚持到第 ${state.night} 轮，全场把它打退回血 ${state.pushed} 次。多铺两座炮台、早点升床会更稳。`
+      : `坚持到第 ${state.night} 轮，把它打退回血 ${state.pushed} 次，最后一轮没扛住。`;
     const timeoutBtn = waitHostOverlay
       ? '<p class="tp-overlay-wait">等待房主重新开始…</p>'
       : '<button class="btn btn-primary" id="tp-again" type="button">' + icon('refresh') + '<span>再来一局</span></button>';
@@ -218,7 +218,7 @@ export function mountTangpingStage(opts) {
 
   function updateDom() {
     if (!el.night) return;
-    el.night.textContent = `${state.night} / ${TOTAL_NIGHTS}`;
+    el.night.textContent = `第 ${state.night} 轮`;
     el.gold.textContent = String(Math.floor(state.gold));
     el.income.textContent = `+${bedIncomeFor(state, state.bedLevel).toFixed(1)}/秒`;
     el.door.textContent = `${Math.ceil(Math.max(0, state.doorHp))} / ${doorMaxHp(state.doorLevel)}`;
@@ -236,9 +236,14 @@ export function mountTangpingStage(opts) {
         el.phaseChip.textContent = `准备 ${Math.ceil(Math.max(0, state.prep))}s`;
         el.phaseChip.className = 'tp-phase-chip prep';
       } else if (state.phase === 'wave') {
-        const alive = state.ghosts.length;
-        const left = state.spawnLeft + alive;
-        el.phaseChip.textContent = `第 ${state.night} 夜 · 剩余猛鬼 ${left}`;
+        const boss = bossOf(state);
+        if (!boss) {
+          el.phaseChip.textContent = `第 ${state.night} 轮`;
+        } else if (boss.state === 'retreat' || boss.state === 'heal') {
+          el.phaseChip.textContent = `第 ${state.night} 轮 · 猎梦缩回去回血 ${Math.max(0, Math.round((boss.hp / boss.maxHp) * 100))}%`;
+        } else {
+          el.phaseChip.textContent = `第 ${state.night} 轮 · 猎梦 ${Math.max(0, Math.round((boss.hp / boss.maxHp) * 100))}%`;
+        }
         el.phaseChip.className = 'tp-phase-chip wave';
       } else {
         el.phaseChip.textContent = state.outcome === 'win' ? '守夜成功' : '防线失守';
@@ -255,8 +260,8 @@ export function mountTangpingStage(opts) {
     if (state.phase !== prevPhase) {
       if (state.phase === 'over' && state.outcome) {
         if (typeof onOutcome === 'function') onOutcome(state.outcome);
-        else if (state.outcome === 'win') toast('你守住了 6 夜，成功躺平到天亮！', 'success', 3200);
-        else toast('床被猛鬼拆了……下次多升几级门和床吧！', 'error', 3200);
+        else if (state.outcome === 'win') toast('猎梦被打死了，躺平成功！', 'success', 3200);
+        else toast('床被猎梦拆了……下次多铺两座炮台吧！', 'error', 3200);
       }
       prevPhase = state.phase;
     }

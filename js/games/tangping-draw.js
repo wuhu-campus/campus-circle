@@ -4,8 +4,9 @@
 
 import {
   W, H, DOOR_X, DOOR_Y, BED_X, BED_Y, LANE_L, LANE_R, JOIN_Y,
-  doorMaxHp, bedMaxHp, gunRange, slowRange, waveConfig, waveConfigFor, bedMaxHpFor,
+  doorMaxHp, bedMaxHp, gunRange, slowRange, bedMaxHpFor, bossStatsFor,
 } from './tangping-engine.js';
+import { bossTier, BOSS } from './tangping-boss.js';
 
 // ---------- 贴图缓存 ----------
 
@@ -1294,24 +1295,53 @@ function drawSlotsAndTowers(ctx, state) {
 function drawGhosts(ctx, state) {
   const t = state.time || 0;
   for (const g of state.ghosts) {
-    const wob = Math.sin(t * 4.6 + g.wobble) * 3.2;
+    const isBoss = !!g.boss;
+    const wob = Math.sin(t * 4.6 + g.wobble) * (isBoss ? 2.4 : 3.2);
     const bx = g.x + wob;
     const by = g.y;
-    const tier = ghostTierFor(state.night, g.maxHp);
+    const tier = isBoss ? bossTier(g.level || state.night) : ghostTierFor(state.night, g.maxHp);
     const variant = Math.floor((g.wobble * 10) % 3);
     const spr = ghostSprite(tier, variant, g.flash > 0);
-    const bob = Math.sin(t * 3 + g.wobble) * 2;
-    blitAt(ctx, spr, bx, by - 26 + bob, 64, 80);
-    // 血条
+    const bob = Math.sin(t * 3 + g.wobble) * (isBoss ? 1.4 : 2);
+    const back = isBoss ? 34 : 26;
+    const fw = isBoss ? 92 : 64;
+    const fh = isBoss ? 116 : 80;
+    const healing = g.state === 'heal' || g.state === 'retreat';
+    // 撤退 / 回血：紫光包裹，一眼就能看出它要缩回去了
+    if (healing) {
+      const glow = ctx.createRadialGradient(bx, by - back, 6, bx, by - back, 62);
+      glow.addColorStop(0, 'rgba(167,139,250,0.45)');
+      glow.addColorStop(1, 'rgba(167,139,250,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(bx, by - back, 62, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    blitAt(ctx, spr, bx, by - back + bob, fw, fh, 0, healing ? 0.86 : 1);
+    // 血条：猎梦的是加宽 + 描边的 BOSS 血条，老板的压迫感靠它撑
     const ratio = Math.max(0, g.hp / g.maxHp);
-    drawBar(ctx, bx - 16, by - 60 + bob, 32, 4, ratio, { low: ratio <= 0.25, mid: ratio <= 0.5 });
+    if (isBoss) {
+      const bw = 92;
+      const bxp = bx - bw / 2;
+      const byp = by - back - fh / 2 - 16 + bob;
+      ctx.fillStyle = 'rgba(2,6,23,0.72)';
+      rrPath(ctx, bxp - 2, byp - 2, bw + 4, 12, 6);
+      ctx.fill();
+      drawBar(ctx, bxp, byp, bw, 8, ratio, { low: ratio <= 0.25, mid: ratio <= 0.5 });
+      label(ctx, `猎梦 Lv.${g.level || state.night}${healing ? ' · 回血中' : ''}`, bx, byp - 12, healing ? '#c4b5fd' : '#e9d5ff', 11);
+      if (ratio <= BOSS.retreatAt + 0.02 && !healing) {
+        label(ctx, '要跑了！', bx, byp + 20, '#fca5a5', 11);
+      }
+    } else {
+      drawBar(ctx, bx - 16, by - 60 + bob, 32, 4, ratio, { low: ratio <= 0.25, mid: ratio <= 0.5 });
+    }
     // 减速标记
     if (g.slowFactor < 1) {
       ctx.fillStyle = 'rgba(125,211,252,0.9)';
       ctx.font = '11px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('❄', bx + 24, by - 40);
+      ctx.fillText('❄', bx + (isBoss ? 34 : 24), by - 40);
     }
   }
 }
@@ -1353,8 +1383,8 @@ function drawFloats(ctx, state) {
 function drawBanner(ctx, state) {
   if (state.phase !== 'prep') return;
   const secs = Math.ceil(Math.max(0, state.prep));
-  const cfg = waveConfigFor(state, state.night);
-  const w = 392, h = 82, x = W / 2 - w / 2, y = 12;
+  const boss = bossStatsFor(state, state.night);
+  const w = 400, h = 82, x = W / 2 - w / 2, y = 12;
   ctx.fillStyle = 'rgba(8,15,30,0.86)';
   rrPath(ctx, x, y, w, h, 16);
   ctx.fill();
@@ -1366,9 +1396,9 @@ function drawBanner(ctx, state) {
   rrPath(ctx, x + 2, y + 2, w - 4, h / 2, 14);
   ctx.fill();
 
-  label(ctx, `第 ${state.night} 夜准备中 · ${secs} 秒`, W / 2, y + 22, '#fde68a', 19);
-  label(ctx, `今夜 ${cfg.count} 只猛鬼 · 单只 ${cfg.hp} 血 · 攻击 ${Math.round(cfg.atk)}`, W / 2, y + 46, '#e2e8f0', 12, '600');
-  label(ctx, '先补炮台与房门，金币够了就升床产币', W / 2, y + 66, '#94a3b8', 11, '500');
+  label(ctx, `第 ${state.night} 轮准备中 · ${secs} 秒`, W / 2, y + 22, '#fde68a', 19);
+  label(ctx, `猎梦 ${Math.round(boss.hp)} 血 · 拆房 ${Math.round(boss.atk)}/下 · 掉到 ${Math.round(BOSS.retreatAt * 100)}% 会缩回去回血`, W / 2, y + 46, '#e2e8f0', 12, '600');
+  label(ctx, '先把炮台与房门铺好，火力够猛才追得上它回血的速度', W / 2, y + 66, '#94a3b8', 11, '500');
 }
 
 // ---------- 供多人分房渲染复用（一口气导出，避免外部重复实现美术） ----------

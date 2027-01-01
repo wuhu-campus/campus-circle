@@ -9,16 +9,19 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v53';
+const CACHE = 'campus-circle-v54';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
+// 预缓存只放「启动必需」的十几个文件（约 110KB gzip）。
+// 之前把 60 个文件、近 1MB 的桌游引擎全塞进 install：首次访问时页面正在加载，
+// 后台又抢一遍带宽，手机上就表现为「首页已经出来了，但滚动、点按都发涩」。
+// 其余模块交给下面的运行时缓存：第一次用到才下载，之后同样离线可用。
 const SHELL = [
   './',
   './index.html',
   './css/styles.css',
   './css/qq-theme.css',
-  './css/games.css',
   './css/polish.css',
   './js/config.js',
   './js/runtime-config.js',
@@ -31,54 +34,18 @@ const SHELL = [
   './js/download-info.js',
   './js/views/login.js',
   './js/views/home.js',
-  './js/views/post.js',
-  './js/views/chat.js',
-  './js/views/me.js',
-  './js/views/user.js',
-  './js/views/personalize.js',
-  './js/views/wallet.js',
-  './js/views/admin.js',
-  './js/views/download.js',
-  './js/views/games.js',
-  './js/games/common.js',
-  './js/games/chess.js',
-  './js/games/gomoku.js',
-  './js/games/party.js',
-  './js/games/sanguosha-ornaments.js',
-    './js/games/werewolf-flow.js',
-  './js/games/cards.js',
-  './js/games/doudizhu.js',
-  './js/games/guandan-engine.js',
-  './js/games/guandan.js',
-  './js/games/tangping-difficulty.js',
-  './js/games/tangping.js',
-  './js/games/tangping-engine.js',
-  './js/games/tangping-draw.js',
-  './js/games/tangping-stage.js',
-  './js/games/tangping-rooms-engine.js',
-  './js/games/tangping-draw-rooms.js',
-  './js/games/tangping-stage-rooms.js',
-  './js/games/tangping-hunt-engine.js',
-  './js/games/tangping-hunt-stage.js',
-  './js/games/shell.js',
-  './js/games/room.js',
-  './js/games/lobby.js',
-  './js/games/online-common.js',
-  './js/games/room-social.js',
-  './js/games/chess-online.js',
-  './js/games/gomoku-online.js',
-  './js/games/doudizhu-online.js',
-  './js/games/guandan-online.js',
-  './js/games/tangping-online.js',
-  './js/games/party-online.js',
   './icon.svg',
   './icons/school-emblem.png',
   './manifest.webmanifest',
 ];
 
 self.addEventListener('install', (event) => {
+  // 逐个 add 并吞掉单文件失败：某个资源 404 也不会让整份预缓存作废
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()).catch(() => {})
+    caches.open(CACHE)
+      .then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => {}))))
+      .then(() => self.skipWaiting())
+      .catch(() => {})
   );
 });
 

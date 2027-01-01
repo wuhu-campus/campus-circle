@@ -267,7 +267,12 @@ export function renderFxLayer(effect) {
     layer.innerHTML = '';
     return;
   }
-  const count = fx === 'stars' ? 26 : fx === 'bubbles' ? 18 : 22;
+  // 粒子数量按屏幕大小分档：小屏上 20+ 个常驻无限动画元素是掉帧主因，
+  // 减半后视觉密度几乎不变，GPU 合成压力直接降一半以上。
+  const base = fx === 'stars' ? 26 : fx === 'bubbles' ? 18 : 22;
+  const screenArea = (typeof window !== 'undefined' ? window.innerWidth * window.innerHeight : 0) || 0;
+  const scale = screenArea && screenArea < 420 * 720 ? 0.45 : (screenArea && screenArea < 900 * 1000 ? 0.7 : 1);
+  const count = Math.max(8, Math.round(base * scale));
   const parts = [];
   for (let i = 0; i < count; i++) {
     const left = (Math.random() * 100).toFixed(1);

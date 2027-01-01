@@ -49,10 +49,20 @@ export function bossTier(round) {
   return 0;
 }
 
+// 同屏房间数带来的额外身板：一间房时就是标准数值；
+// 房间越多，几路炮台能同时开火，猎梦的血量得跟着涨，不然开局两轮就被围死。
+const ROOM_SCALE = {
+  1: { hp: 1, atk: 1 },
+  2: { hp: 0.55, atk: 1 },
+  3: { hp: 1.45, atk: 1.3 },
+  4: { hp: 2.6, atk: 1.45 },
+};
+
 // 同床人数 / 同屏房间数带来的额外身板
 export function bossScaleFor({ crew = 1, rooms = 1 } = {}) {
+  const r = ROOM_SCALE[Math.max(1, Math.min(4, Math.round(rooms)))] || ROOM_SCALE[1];
   return {
-    hpScale: 1 + BOSS.coopHpScale * Math.max(0, crew - 1) + BOSS.roomHpScale * Math.max(0, rooms - 1),
-    atkScale: 1 + BOSS.coopAtkScale * Math.max(0, crew - 1) + BOSS.roomAtkScale * Math.max(0, rooms - 1),
+    hpScale: r.hp * (1 + BOSS.coopHpScale * Math.max(0, crew - 1)),
+    atkScale: r.atk * (1 + BOSS.coopAtkScale * Math.max(0, crew - 1)),
   };
 }
