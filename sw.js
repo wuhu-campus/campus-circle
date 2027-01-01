@@ -10,7 +10,7 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v70';
+const CACHE = 'campus-circle-v71';
 // 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
 // 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
 const BUILD = '20270101h';
@@ -47,21 +47,29 @@ const REST_SHELL = [
 ];
 
 // 逐个 add 并吞掉单文件失败：某个资源 404 也不会让整份预缓存作废
-function precache(urls) {
-  return caches.open(CACHE)
-    .then((cache) => Promise.all(urls.map((url) => cache.add(url).catch(() => {}))))
-    .catch(() => {});
+function precache(urls, skipExisting) {
+  return caches.open(CACHE).then((cache) => Promise.all(urls.map(async (url) => {
+    try {
+      if (skipExisting && (await cache.match(url))) return;
+      await cache.add(url);
+    } catch (_) { /* 单个失败不影响其它文件 */ }
+  }))).catch(() => {});
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil(precache(CORE_SHELL).then(() => self.skipWaiting()).catch(() => {}));
 });
 
-// 页面空闲时会发这条消息，把剩余文件补进缓存（离线可用性不减，只是推迟到不挡首屏的时候）
+// 页面空闲时会发这条消息，把剩余文件补进缓存（离线可用性不减，只是推迟到不挡首屏的时候）。
+// 同时兜底补齐 CORE：发版节奏快的时候 install 可能被下一次更新打断，
+// 这一步保证「CORE 缺了也能在空闲时补回来」，离线可用性不会被版本更替吃掉。
 self.addEventListener('message', (event) => {
   const data = event && event.data;
   if (!data || data.type !== 'prefetch-rest') return;
-  event.waitUntil(precache(REST_SHELL));
+  event.waitUntil(Promise.all([
+    precache(CORE_SHELL, true),
+    precache(REST_SHELL, true),
+  ]));
 });
 
 self.addEventListener('activate', (event) => {

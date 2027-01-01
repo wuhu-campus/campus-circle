@@ -129,10 +129,10 @@ const GAME_CARDS = [
     emoji: '🛏️',
     tone: '#6366f1',
     playable: true,
-    desc: '塔防生存小游戏：每人一间宿舍房，躺床产金币、建炮台守门，撑过 6 夜猛鬼。本机同屏开局前选玩法（竞争分房 / 合作多人床 / 猎梦反向塔防），真人与 AI 室友人数在同一页自由搭配（合计 1~4 人，单人就是 1 真人 + AI 室友）；也能开房联机一起守。',
+    desc: '塔防生存小游戏：每人一间宿舍房，躺床产金币、建炮台守门，撑过 6 夜猛鬼。本机同屏开局前选玩法（竞争分房 / 合作多人床 / 猎梦反向塔防），同屏真人至多 2 位，其余位置由 AI 室友补（合计 1~4 人，单人就是 1 真人 + AI 室友）；也能开房联机一起守。',
     meta: [
       { icon: 'shield', text: '塔防生存' },
-      { icon: 'users', text: '本机 1~4 人同屏' },
+      { icon: 'users', text: '本机 1~2 真人同屏 + AI' },
       { icon: 'bot', text: 'AI 室友可混搭' },
     ],
     cta: '选择模式',
@@ -358,7 +358,7 @@ async function localShell(gameId, initialRoom) {
   const localInfo = {
     title: gameId === 'tangping' ? '本机 / 同屏模式' : '线下 / 本机模式',
     desc: gameId === 'tangping'
-      ? '本机同屏：开局前先选玩法与人数——竞争各守一间房、合作几个人挤一张多人床共享金币、猎梦则是你当猎梦者去拆 AI 宿舍的床；真人数量和 AI 室友数量都在同一个设置页里自由搭配，单人玩就是 1 位真人 + N 位 AI 室友。'
+      ? '本机同屏：开局前先选玩法与人数——竞争各守一间房、合作几个人挤一张多人床共享金币、猎梦则是你当猎梦者去拆 AI 宿舍的床；同屏真人至多 2 位，剩下的位置由 AI 室友补，单人玩就是 1 位真人 + N 位 AI 室友。'
       : '不需要网络，直接在本机开局；可本机同屏或切换人机对战。',
     bullets: gameId === 'tangping'
       ? ['竞争 / 合作多人床 / 猎梦反向塔防 三种玩法', '真人与 AI 人数自选（合计 1~4）', '无需等待好友']
@@ -371,7 +371,7 @@ async function localShell(gameId, initialRoom) {
     gameId,
     title: spec.title,
     subtitle: spec.subtitle,
-    tag: '线下',
+    tag: gameId === 'tangping' ? '本机' : '线下',
     allowBots: true,
     localInfo,
     onlineInfo: {

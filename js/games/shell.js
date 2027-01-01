@@ -69,7 +69,7 @@ export function createGameShell(opts) {
 
   function chooserHtml() {
     const META = {
-      local: { emoji: '🎯', eyebrow: 'OFFLINE / LOCAL', cta: '进入线下模式' },
+      local: { emoji: '🎯', eyebrow: 'OFFLINE / LOCAL', cta: '进入本机模式' },
       bots: { emoji: '🤖', eyebrow: 'VS AI', cta: '进入人机模式' },
       online: { emoji: '🌐', eyebrow: 'ONLINE ROOM', cta: '进入联机模式' },
     };
@@ -88,11 +88,11 @@ export function createGameShell(opts) {
     if (party) {
       heroText = '聚会身份局支持线下围坐发牌，也支持真人开房在线私发身份；狼人杀、阿瓦隆、三国杀不提供人机。';
     } else if (bots) {
-      heroText = '线下是同屏多人：几个人共用一台设备一起玩，开局前可以选人数；人机是你一个人对 AI；联机通过房间码邀请好友。';
+      heroText = '本机是同屏多人：几个人共用一台设备一起玩，开局前可以选人数；人机是你一个人对 AI；联机通过房间码邀请好友。';
     } else if (allowBots) {
-      heroText = '线下模式直接在本机开局；联机模式通过房间码邀请好友，缺位时由 AI 人机补齐。';
+      heroText = '本机模式直接开局，不需要网络（部分游戏可本机同屏或切换人机）；联机模式通过房间码邀请好友，缺位时由 AI 人机补齐。';
     } else {
-      heroText = '线下模式直接在本机开局；联机模式通过房间码邀请好友一起玩。';
+      heroText = '本机模式直接开局，不需要网络；联机模式通过房间码邀请好友一起玩。';
     }
 
     return `<div class="games-page game-mode-page">

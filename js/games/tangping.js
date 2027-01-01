@@ -308,11 +308,11 @@ export function render() {
       btn.addEventListener('click', () => {
         if (btn.classList.contains('is-off')) return;
         if (playMode === 'hunt') {
-          hHd = clamp(btn.dataset.humans, 0, MAX_ROOMS - 1);
+          hHd = clamp(btn.dataset.humans, 0, HUMAN_MAX);
           if (hHd + hAi < 1) hAi = 1;
           if (hHd + hAi > MAX_ROOMS) hAi = MAX_ROOMS - hHd;
         } else {
-          humans = clamp(btn.dataset.humans, 1, MAX_ROOMS);
+          humans = clamp(btn.dataset.humans, 1, HUMAN_MAX);
           if (humans + aiCount > MAX_ROOMS) aiCount = MAX_ROOMS - humans;
           if (playMode === 'coop' && humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
         }
@@ -326,10 +326,10 @@ export function render() {
         if (playMode === 'hunt') {
           hAi = clamp(btn.dataset.ai, 0, MAX_ROOMS);
           if (hHd + hAi < 1) hAi = 1;
-          if (hHd + hAi > MAX_ROOMS) hHd = Math.max(0, MAX_ROOMS - hAi);
+          if (hHd + hAi > MAX_ROOMS) hHd = clamp(MAX_ROOMS - hAi, 0, HUMAN_MAX);
         } else {
           aiCount = clamp(btn.dataset.ai, 0, MAX_ROOMS - 1);
-          if (humans + aiCount > MAX_ROOMS) humans = MAX_ROOMS - aiCount;
+          if (humans + aiCount > MAX_ROOMS) humans = clamp(MAX_ROOMS - aiCount, 1, HUMAN_MAX);
           if (playMode === 'coop' && humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
         }
         rootEl.innerHTML = setupHtml();
