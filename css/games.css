@@ -525,6 +525,22 @@ button.pc-card:disabled { opacity: 1; }
   font-size: 17px;
 }
 .gd-seat-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* 座位头像是真人账号头像（.has-photo）或 AI 机器人占位：外框只管尺寸，内层 .avatar 铺满 */
+.ddz-avatar.has-photo,
+.gd-avatar.has-photo {
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  padding: 0;
+}
+.ddz-avatar .avatar,
+.gd-avatar .avatar { width: 100%; height: 100%; font-size: 13px; line-height: 1; }
+.ddz-avatar .avatar .ic,
+.gd-avatar .avatar .ic { width: 16px; height: 16px; vertical-align: 0; }
+.seat-avatar.is-bot .avatar,
+.ddz-avatar .avatar.av-bot,
+.gd-avatar .avatar.av-bot { background: linear-gradient(135deg, #64748b, #334155); color: #e2e8f0; }
+.seat-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .gd-seat-name b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gd-role {
   align-self: flex-start;

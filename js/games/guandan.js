@@ -1,8 +1,9 @@
 // 掼蛋：四人两副牌，你与对家搭档对抗两位 AI；级牌、逢人配、炸弹与升级结算
 
 import { icon, escapeHtml, toast } from '../ui.js';
-import { gamesTop, rulesDetails, shuffle } from './common.js';
-import { cardHtml, cardBackHtml, enableCardDragSelect } from './cards.js';
+import { gamesTop, rulesDetails, shuffle, seatAvatarHtml } from './common.js';
+import { cardHtml, cardBackHtml, enableCardDragSelect, fitHandSpacing } from './cards.js';
+import { state as appState } from '../context.js';
 import {
   createGuandanDeck, sortGuandanHand, isWildCard, evaluateGuandan,
   canBeatGuandan, generateGuandanCandidates, chooseGuandanMove,
@@ -95,7 +96,7 @@ function renderSeatHtml(state, player) {
   const count = state.hands[player].length;
   const backs = Array.from({ length: Math.min(3, Math.max(0, count)) }, () => cardBackHtml({ className: 'pc-xs' })).join('');
   return `<div class="gd-seat-info">
-      <span class="gd-avatar">${AVATARS[player]}</span>
+      ${seatAvatarHtml(null, { bot: true, cls: 'gd-avatar' })}
       <div class="gd-seat-name">
         <b>${escapeHtml(NAMES[player])}</b>
         <span class="gd-role ${team === 0 ? 'us' : 'them'}">${role} · ${teamLabel(team)}</span>
@@ -139,6 +140,7 @@ function hintText(state) {
 export function render() {
   const state = newState();
   let timer = null;
+  let resizeHandler = null;
   const html = `<div class="games-page gd-page">
     ${gamesTop('掼蛋', '四人两副牌 · 你与对家搭档 vs 两位 AI', '可玩')}
     <div class="gd-layout">
@@ -545,8 +547,8 @@ export function render() {
           ? `第 ${state.finished.indexOf(0) + 1} 名`
           : (state.hands[0].length === 0 ? '已出完' : '我方');
         el.humanHead.innerHTML = `<div class="gd-human-id">
-            <span class="gd-avatar">🙋</span>
-            <b>你</b>
+            ${seatAvatarHtml(appState.user, { cls: 'gd-avatar has-photo' })}
+            <b>${escapeHtml(appState.user && appState.user.nickname ? appState.user.nickname : '你')}</b>
             <span class="gd-role us">${humanRole}</span>
           </div>
           <div class="gd-human-meta">
@@ -569,6 +571,7 @@ export function render() {
         } else {
           el.hand.innerHTML = '<div class="gd-empty-hand">你已出完所有手牌</div>';
         }
+        fitHandSpacing(el.hand, { minStep: 10 });
 
         // 操作栏
         if (state.phase === 'play') {
@@ -617,11 +620,17 @@ export function render() {
       });
 
       newMatch();
+      resizeHandler = () => fitHandSpacing(el.hand, { minStep: 10 });
+      window.addEventListener('resize', resizeHandler);
     },
     destroy() {
       if (timer) {
         clearTimeout(timer);
         timer = null;
+      }
+      if (resizeHandler) {
+        window.removeEventListener('resize', resizeHandler);
+        resizeHandler = null;
       }
       state.aiThinking = false;
     },

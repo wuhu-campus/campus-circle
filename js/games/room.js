@@ -69,7 +69,7 @@ export function meProfile() {
   const uid = hasCloudRooms() ? `u:${base}` : `u:${base}:${tabId()}`;
   const name = Array.from(String(u.nickname || u.name || '玩家')).slice(0, 12).join('') || '玩家';
   const color = Number.isInteger(u.color) ? ((u.color % 8) + 8) % 8 : 0;
-  return { uid, name, color };
+  return { uid, name, color, avatar: String(u.avatar || '') };
 }
 
 export function inviteUrl(gameId, code) {
@@ -400,7 +400,7 @@ export function createRoomLink(opts) {
     onMessage, onPeers, onStatus, onHostLeft, onPeerLeave,
   } = opts;
   const roomCode = normalizeRoomCode(code);
-  const me = { uid: profile.uid, name: profile.name, color: profile.color || 0 };
+  const me = { uid: profile.uid, name: profile.name, color: profile.color || 0, avatar: profile.avatar || '' };
   const isHost = role === 'host';
   const peers = new Map();
   const selfPeer = { ...me, role, lastSeen: Date.now(), firstSeen: Date.now(), isHost };
@@ -424,8 +424,8 @@ export function createRoomLink(opts) {
         if (b.role === 'host' && a.role !== 'host') return 1;
         return (a.firstSeen || 0) - (b.firstSeen || 0);
       })
-      .map((p) => ({ uid: p.uid, name: p.name, color: p.color, role: p.role, isHost: p.role === 'host', isMe: p.uid === me.uid }));
-    const key = list.map((p) => `${p.uid}:${p.role}:${p.name}`).join('|');
+      .map((p) => ({ uid: p.uid, name: p.name, color: p.color, avatar: p.avatar || '', role: p.role, isHost: p.role === 'host', isMe: p.uid === me.uid }));
+    const key = list.map((p) => `${p.uid}:${p.role}:${p.name}:${p.avatar || ''}`).join('|');
     if (!force && key === lastPeersKey) return;
     lastPeersKey = key;
     if (typeof onPeers === 'function') {
@@ -453,13 +453,14 @@ export function createRoomLink(opts) {
       uid,
       name: String(msg.me.name || '玩家').slice(0, 12),
       color: Number.isInteger(msg.me.color) ? msg.me.color : 0,
+      avatar: String(msg.me.avatar || ''),
       role: msg.role === 'host' ? 'host' : 'guest',
       lastSeen: now,
       firstSeen: prev ? prev.firstSeen : now,
     };
     peers.set(uid, next);
     if (!prev) emitPeers(true);
-    else if (prev.role !== next.role || prev.name !== next.name) emitPeers(true);
+    else if (prev.role !== next.role || prev.name !== next.name || (prev.avatar || '') !== (next.avatar || '')) emitPeers(true);
     if (next.role === 'host' && hostStale) {
       hostStale = false;
       setStatus('connected');
@@ -484,7 +485,7 @@ export function createRoomLink(opts) {
 
   const baseMessage = (kind, extra = {}) => ({
     v: 1, kind, game: gameId, room: roomCode, from: me.uid, role,
-    me: { uid: me.uid, name: me.name, color: me.color },
+    me: { uid: me.uid, name: me.name, color: me.color, avatar: me.avatar || '' },
     ts: Date.now(),
     ...extra,
   });
@@ -625,7 +626,7 @@ export function createRoomLink(opts) {
       return Array.from(peers.values())
         .filter((p) => !p.removed && !p.stale)
         .sort((a, b) => (a.role === 'host' ? -1 : 0) - (b.role === 'host' ? -1 : 0) || (a.firstSeen || 0) - (b.firstSeen || 0))
-        .map((p) => ({ uid: p.uid, name: p.name, color: p.color, role: p.role, isHost: p.role === 'host', isMe: p.uid === me.uid }));
+        .map((p) => ({ uid: p.uid, name: p.name, color: p.color, avatar: p.avatar || '', role: p.role, isHost: p.role === 'host', isMe: p.uid === me.uid }));
     },
     hostPeer() {
       return Array.from(peers.values()).find((p) => p.role === 'host') || null;
@@ -658,7 +659,7 @@ export function createSeatRoom(opts) {
   let botFill = allowBots && opts.botFill !== false;
   const seats = Array.from({ length: seatCount }, () => null);
 
-  const botOcc = (seat) => ({ type: 'bot', uid: '', name: botNameFn(seat), color: seat % 8 });
+  const botOcc = (seat) => ({ type: 'bot', uid: '', name: botNameFn(seat), color: seat % 8, avatar: '' });
 
   function fillBots() {
     if (!allowBots || !botFill) return;
@@ -671,7 +672,7 @@ export function createSeatRoom(opts) {
   function hostSeat() { return joinOrder[0]; }
   function setHost(profile) {
     const s = hostSeat();
-    seats[s] = { type: 'human', uid: profile.uid, name: profile.name, color: profile.color || 0 };
+    seats[s] = { type: 'human', uid: profile.uid, name: profile.name, color: profile.color || 0, avatar: profile.avatar || '' };
     fillBots();
   }
   function findHumanSeat(uid) {
@@ -686,7 +687,7 @@ export function createSeatRoom(opts) {
       if (s === hostSeat()) continue;
       const occ = seats[s];
       if (!occ || occ.type !== 'human') {
-        seats[s] = { type: 'human', uid: profile.uid, name: profile.name, color: profile.color || 0 };
+        seats[s] = { type: 'human', uid: profile.uid, name: profile.name, color: profile.color || 0, avatar: profile.avatar || '' };
         fillBots();
         return s;
       }
@@ -714,8 +715,8 @@ export function createSeatRoom(opts) {
   }
   function snapshot() {
     return seats.map((occ, i) => {
-      if (!occ) return { seat: i, type: 'empty', uid: '', name: '', color: 0 };
-      return { seat: i, type: occ.type, uid: occ.uid || '', name: occ.name, color: occ.color || 0 };
+      if (!occ) return { seat: i, type: 'empty', uid: '', name: '', color: 0, avatar: '' };
+      return { seat: i, type: occ.type, uid: occ.uid || '', name: occ.name, color: occ.color || 0, avatar: occ.avatar || '' };
     });
   }
   function setBotFill(flag) {

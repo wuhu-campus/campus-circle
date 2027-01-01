@@ -27,7 +27,7 @@ export function seatChipHtml(occ, opts = {}) {
     </div>`;
   }
   const isBot = occ.type === 'bot';
-  const user = { nickname: occ.name, color: Number.isInteger(occ.color) ? occ.color : 0 };
+  const user = { nickname: occ.name, color: Number.isInteger(occ.color) ? occ.color : 0, avatar: occ.avatar || '' };
   const badgeHtml = badge || (isBot ? 'AI 人机' : '');
   const cls = ['room-seat', isBot ? 'is-bot' : 'is-human', active ? 'is-active' : '', isMe ? 'is-me' : '', compact ? 'compact' : ''].filter(Boolean).join(' ');
   return `<div class="${cls}">
@@ -41,7 +41,7 @@ export function seatChipHtml(occ, opts = {}) {
 }
 
 export function peerChipHtml(peer, opts = {}) {
-  const occ = { type: 'human', uid: peer.uid, name: peer.name, color: peer.color };
+  const occ = { type: 'human', uid: peer.uid, name: peer.name, color: peer.color, avatar: peer.avatar || '' };
   return seatChipHtml(occ, opts);
 }
 

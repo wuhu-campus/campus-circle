@@ -1,10 +1,10 @@
 // 掼蛋联机：四人两副牌，房主权威发牌 / 出牌 / 升级结算，缺位与离房由 AI 接管
 
 import { icon, escapeHtml, toast } from '../ui.js';
-import { rulesDetails, shuffle } from './common.js';
+import { rulesDetails, shuffle, seatAvatarHtml } from './common.js';
 import { onlinePageHtml, setupOnlineRoom, seatChipHtml, seatSummaryText } from './online-common.js';
 import { createSeatRoom } from './room.js';
-import { cardHtml, cardBackHtml, enableCardDragSelect } from './cards.js';
+import { cardHtml, cardBackHtml, enableCardDragSelect, fitHandSpacing } from './cards.js';
 import {
   createGuandanDeck, sortGuandanHand, isWildCard, evaluateGuandan,
   canBeatGuandan, generateGuandanCandidates, chooseGuandanMove, isBombInfo,
@@ -71,6 +71,7 @@ export function createGuandanOnline(opts = {}) {
   let lastLobbySeq = 0;
   let lastStateSeq = 0;
   let lastOverSeq = 0;
+  let resizeHandler = null;
 
   function mySeat() {
     if (!room || !lobby) return -1;
@@ -213,8 +214,11 @@ export function createGuandanOnline(opts = {}) {
     const action = game.actions[seat] || '';
     const count = game.hands[seat].length;
     const backs = Array.from({ length: Math.min(3, Math.max(0, count)) }, () => cardBackHtml({ className: 'pc-xs' })).join('');
+    const avatarCell = occ.type === 'bot'
+      ? seatAvatarHtml(null, { bot: true, cls: 'gd-avatar' })
+      : seatAvatarHtml({ nickname: occ.name, color: occ.color, avatar: occ.avatar || '' }, { cls: 'gd-avatar has-photo' });
     return `<div class="gd-seat-info">
-        <span class="gd-avatar">${SEAT_AVATARS[seat]}</span>
+        ${avatarCell}
         <div class="gd-seat-name">
           <b>${escapeHtml(nameOf(seat))}${occ.type === 'bot' ? ' · AI' : ''}</b>
           <span class="gd-role ${team === (mySeat() >= 0 ? teamOf(mySeat()) : 0) ? 'us' : 'them'}">${role} · ${relTeamLabel(team)}</span>
@@ -331,7 +335,9 @@ export function createGuandanOnline(opts = {}) {
         : (game.hands[me].length === 0 ? '已出完' : relRoleLabel(me)));
     const humanActive = me >= 0 && game.phase === 'play' && game.current === me;
     const humanHeadHtml = `<div class="gd-human-id">
-        <span class="gd-avatar">${me >= 0 ? '🙋' : '👀'}</span>
+        ${me >= 0
+          ? seatAvatarHtml({ nickname: occOf(me).name, color: occOf(me).color, avatar: occOf(me).avatar || '' }, { cls: 'gd-avatar has-photo' })
+          : '<span class="gd-avatar">👀</span>'}
         <b>${escapeHtml(me >= 0 ? nameOf(me) : '观战中')}${me >= 0 && occOf(me).uid === lobby.hostUid ? ' · 房主' : ''}</b>
         <span class="gd-role ${me >= 0 ? 'us' : ''}">${humanRole}</span>
       </div>
@@ -454,6 +460,7 @@ export function createGuandanOnline(opts = {}) {
       return;
     }
     room.setBody(gameHtml());
+    fitHandSpacing(rootEl.querySelector('#gd-hand'), { minStep: 10 });
     maybeRoundToast();
   }
 
@@ -970,9 +977,15 @@ export function createGuandanOnline(opts = {}) {
         setSelected: (set) => { selected = set; },
         onCommit: () => { render(); },
       });
+      resizeHandler = () => fitHandSpacing(rootEl && rootEl.querySelector('#gd-hand'), { minStep: 10 });
+      window.addEventListener('resize', resizeHandler);
     },
     destroy() {
       resetConnState();
+      if (resizeHandler) {
+        window.removeEventListener('resize', resizeHandler);
+        resizeHandler = null;
+      }
       if (rootEl) rootEl.removeEventListener('click', onClick);
       if (room) { room.close(); room = null; }
       rootEl = null;

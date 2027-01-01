@@ -1,10 +1,10 @@
 // 斗地主联机：房主权威发牌 / 叫地主 / 出牌结算，缺位与离房由 AI 接管
 
 import { icon, escapeHtml, toast } from '../ui.js';
-import { rulesDetails, shuffle } from './common.js';
+import { rulesDetails, shuffle, seatAvatarHtml } from './common.js';
 import { onlinePageHtml, setupOnlineRoom, seatChipHtml, seatSummaryText } from './online-common.js';
 import { createSeatRoom } from './room.js';
-import { cardHtml, cardBackHtml, cardAria, enableCardDragSelect } from './cards.js';
+import { cardHtml, cardBackHtml, cardAria, enableCardDragSelect, fitHandSpacing } from './cards.js';
 import {
   createDeck, sortHand, parsePattern, canBeat, generateCandidates,
   chooseLeadMove, chooseBeatMove, aiWantBid, decideAiMove, rulesHtml,
@@ -48,6 +48,7 @@ export function createDoudizhuOnline(opts = {}) {
   let lastLobbySeq = 0;
   let lastStateSeq = 0;
   let lastResultShown = '';
+  let resizeHandler = null;
 
   function mySeat() {
     if (!room || !lobby) return -1;
@@ -160,9 +161,11 @@ export function createDoudizhuOnline(opts = {}) {
       : game.phase === 'over'
         ? (game.result && game.result.winner === seat ? '已出完' : '')
         : (game.current === seat ? (occ.type === 'bot' ? '思考中…' : '行动中') : '');
-    const avatar = seat === 1 ? '🙂' : seat === 2 ? '😎' : '🙋';
+    const avatarCell = occ.type === 'bot'
+      ? seatAvatarHtml(null, { bot: true, cls: 'ddz-avatar' })
+      : seatAvatarHtml({ nickname: occ.name, color: occ.color, avatar: occ.avatar || '' }, { cls: 'ddz-avatar has-photo' });
     return `<div class="ddz-seat-info">
-        <span class="ddz-avatar">${avatar}</span>
+        ${avatarCell}
         <div class="ddz-seat-name">
           <b>${escapeHtml(nameOf(seat))}</b>
           <span class="ddz-role ${role === '地主' ? 'landlord' : ''}">${role || '待定'}${occ.type === 'bot' ? ' · AI' : ''}</span>
@@ -256,7 +259,7 @@ export function createDoudizhuOnline(opts = {}) {
       ? `<div class="ddz-human-id"><span class="ddz-avatar">👀</span><b>观战中</b><span class="ddz-role">暂未入座</span></div>
          <div class="ddz-human-meta"><span class="ddz-turn-chip">等待空位</span></div>`
       : `<div class="ddz-human-id">
-            <span class="ddz-avatar">🙋</span>
+            ${seatAvatarHtml({ nickname: myOcc.name, color: myOcc.color, avatar: myOcc.avatar || '' }, { cls: 'ddz-avatar has-photo' })}
             <b>${escapeHtml(nameOf(bottomSeat))}${myOcc.uid === lobby.hostUid ? ' · 房主' : ''}</b>
             <span class="ddz-role ${role === '地主' ? 'landlord' : ''}">${role}</span>
           </div>
@@ -362,6 +365,7 @@ export function createDoudizhuOnline(opts = {}) {
       return;
     }
     room.setBody(gameHtml());
+    fitHandSpacing(rootEl.querySelector('#ddz-online-hand'));
     maybeResultToast();
   }
 
@@ -825,9 +829,15 @@ export function createDoudizhuOnline(opts = {}) {
         setSelected: (set) => { selected = set; },
         onCommit: () => { render(); },
       });
+      resizeHandler = () => fitHandSpacing(rootEl && rootEl.querySelector('#ddz-online-hand'));
+      window.addEventListener('resize', resizeHandler);
     },
     destroy() {
       resetConnState();
+      if (resizeHandler) {
+        window.removeEventListener('resize', resizeHandler);
+        resizeHandler = null;
+      }
       if (rootEl) rootEl.removeEventListener('click', onClick);
       if (room) { room.close(); room = null; }
       rootEl = null;

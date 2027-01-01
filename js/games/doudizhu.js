@@ -1,8 +1,9 @@
 // 斗地主：54 张牌，1 名玩家 + 2 名 AI，叫地主、完整牌型校验、提示与结算
 
 import { icon, escapeHtml, toast } from '../ui.js';
-import { gamesTop, rulesDetails, shuffle } from './common.js';
-import { cardHtml, cardBackHtml, enableCardDragSelect } from './cards.js';
+import { gamesTop, rulesDetails, shuffle, seatAvatarHtml } from './common.js';
+import { cardHtml, cardBackHtml, enableCardDragSelect, fitHandSpacing } from './cards.js';
+import { state as appState } from '../context.js';
 
 const RANK_LABEL = {
   3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10',
@@ -478,7 +479,7 @@ function renderSeatHtml(state, player) {
   const count = state.hands[player].length;
   const backs = Array.from({ length: Math.min(4, Math.max(0, count)) }, () => cardBackHtml({ className: 'pc-xs' })).join('');
   return `<div class="ddz-seat-info">
-      <span class="ddz-avatar">${player === 1 ? '🙂' : '😎'}</span>
+      ${seatAvatarHtml(null, { bot: true, cls: 'ddz-avatar' })}
       <div class="ddz-seat-name">
         <b>${escapeHtml(NAMES[player])}</b>
         <span class="ddz-role ${role === '地主' ? 'landlord' : ''}">${role || '待定'}</span>
@@ -497,6 +498,7 @@ function renderSeatHtml(state, player) {
 export function render() {
   const state = newState();
   let timer = null;
+  let resizeHandler = null;
   const html = `<div class="games-page ddz-page">
     ${gamesTop('斗地主', '经典三人扑克 · 1 名玩家 + 2 名 AI', '可玩')}
     <div class="ddz-layout">
@@ -869,8 +871,8 @@ export function render() {
         const humanRole = state.landlord < 0 ? '待定' : (state.landlord === 0 ? '地主' : '农民');
         const humanActive = state.phase === 'play' && state.current === 0;
         el.humanHead.innerHTML = `<div class="ddz-human-id">
-            <span class="ddz-avatar">🙋</span>
-            <b>你</b>
+            ${seatAvatarHtml(appState.user, { cls: 'ddz-avatar has-photo' })}
+            <b>${escapeHtml(appState.user && appState.user.nickname ? appState.user.nickname : '你')}</b>
             <span class="ddz-role ${humanRole === '地主' ? 'landlord' : ''}">${humanRole}</span>
           </div>
           <div class="ddz-human-meta">
@@ -889,6 +891,7 @@ export function render() {
         } else {
           el.hand.innerHTML = '<div class="ddz-empty-hand">手牌已出完</div>';
         }
+        fitHandSpacing(el.hand);
 
         // 操作栏
         if (state.phase === 'bid') {
@@ -938,11 +941,17 @@ export function render() {
       });
 
       deal(true);
+      resizeHandler = () => fitHandSpacing(el.hand);
+      window.addEventListener('resize', resizeHandler);
     },
     destroy() {
       if (timer) {
         clearTimeout(timer);
         timer = null;
+      }
+      if (resizeHandler) {
+        window.removeEventListener('resize', resizeHandler);
+        resizeHandler = null;
       }
       state.aiThinking = false;
     },

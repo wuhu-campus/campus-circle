@@ -56,6 +56,31 @@ export function cardBackHtml(opts = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// 手牌自适应间距：牌多时自动收紧重叠，牌少时自动放宽。
+// 掼蛋 27 张在手牌区固定 -30px 重叠下会被裁掉一大半，只露出 6px 的左上角。
+// 用法：手牌 innerHTML 写完后调用一次；窗口 resize 时可再调。
+// ---------------------------------------------------------------------------
+export function fitHandSpacing(handEl, opts = {}) {
+  if (!handEl) return;
+  const { minStep = 11, ratio = 0.42 } = opts;
+  const cards = Array.from(handEl.querySelectorAll('[data-card-id]'));
+  if (cards.length < 2) {
+    cards.forEach((el) => { el.style.marginLeft = '0px'; });
+    return;
+  }
+  const cw = cards[0].offsetWidth || 0;
+  const avail = handEl.clientWidth || 0;
+  if (!cw || !avail) return;
+  const natural = Math.max(minStep, Math.round(cw * ratio));
+  const fit = (avail - cw) / (cards.length - 1);
+  const step = Math.max(minStep, Math.min(natural, Math.floor(fit)));
+  const margin = step - cw;
+  cards.forEach((el, i) => {
+    el.style.marginLeft = i === 0 ? '0px' : `${margin}px`;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // 手牌滑动多选：按住左键横向/纵向滑过一串牌，一次性选中（或取消）这一段
 // 用法：
 //   enableCardDragSelect(handEl, {            // 手牌容器常驻时
