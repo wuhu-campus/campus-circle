@@ -944,6 +944,20 @@ async function boot() {
   window.addEventListener('hashchange', renderRoute);
   window.addEventListener('cc:unauthorized', handleUnauthorized);
   window.addEventListener('online', () => { if (state.user && !ws) connectWs(); });
+
+  // 滚动期间临时关掉吸顶栏/卡片的毛玻璃：毛玻璃要每帧对它背后的内容做一次高斯模糊，
+  // 滚动时背后是持续变化的列表，这一层就变成「每帧重算」的固定开销，笔记本核显上直接掉帧。
+  // 停下来 180ms 再复原，视觉上几乎无感，滚动手感明显变顺。
+  let scrollIdleTimer = 0;
+  window.addEventListener('scroll', () => {
+    if (!scrollIdleTimer) document.body.classList.add('cc-scrolling');
+    clearTimeout(scrollIdleTimer);
+    scrollIdleTimer = setTimeout(() => {
+      scrollIdleTimer = 0;
+      document.body.classList.remove('cc-scrolling');
+    }, 180);
+  }, { passive: true });
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && state.user) {
       if (!ws) connectWs();

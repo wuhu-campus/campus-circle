@@ -355,3 +355,19 @@ img.profile-avatar { background: #e9ebf5; }
   .fx-snow .fx-p,
   .fx-stars .fx-p { text-shadow: none; }
 }
+/* ==========================================================================
+   11. 滚动期间临时关掉毛玻璃（桌面端同样适用）
+   —— 第 10 节在移动端把吸顶栏直接换成纯色；桌面端保留观感，只在「正在滚动」时降级：
+   app.js 滚动开始给 body 加 .cc-scrolling，停手 180ms 后移除。
+   滚动时背后是一直变化的列表，毛玻璃等于每帧重做一次高斯模糊，核显笔记本上就是掉帧。
+   ========================================================================== */
+body.cc-scrolling .pz-top,
+body.cc-scrolling .mobile-top,
+body.cc-scrolling .detail-top,
+body.cc-scrolling .bottom-nav,
+body.cc-scrolling .hero-stat,
+body.cc-scrolling .lf-item,
+body.cc-scrolling .school-chip {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
