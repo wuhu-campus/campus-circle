@@ -9,6 +9,8 @@ const KIND_LABEL = {
   transfer_out: '转出积分',
   unlock_out: '解锁付费帖',
   unlock_in: '帖子被解锁',
+  tip_out: '打赏同学',
+  tip_in: '收到打赏',
   pin: '购买置顶',
   decoration: '购买装饰',
   grant: '圈主发放',

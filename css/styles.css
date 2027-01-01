@@ -4113,3 +4113,142 @@ html[data-mode="dark"] .library-files-title h3 .ic { color: #7dd3fc; }
   .wallet-actions { grid-template-columns: repeat(2, 1fr); }
   .wh-balance b { font-size: 32px; }
 }
+/* ---------------- 积分打赏（帖子卡片标记 / 详情页打赏条 / 打赏弹窗） ---------------- */
+.tip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b45309;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(244, 114, 182, 0.16));
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.tip-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border, rgba(148, 163, 184, 0.35));
+  flex-wrap: wrap;
+}
+
+.tip-bar.static { border-top: none; padding-top: 0; }
+
+.tip-btn {
+  background: linear-gradient(135deg, #f59e0b, #ec4899);
+  border: none;
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tip-btn:hover { filter: brightness(1.05); }
+
+.tip-bar-num {
+  font-size: 13px;
+  color: var(--text-2, #64748b);
+}
+
+.tip-bar-num b { color: #d97706; font-size: 15px; }
+
+.tip-choose { padding: 18px 18px 16px; }
+
+.tip-choose-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tip-choose-head h3 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--text, #0f172a);
+}
+
+.tip-choose-tip {
+  margin: 6px 0 14px;
+  font-size: 12.5px;
+  color: var(--text-2, #64748b);
+}
+
+.tip-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tip-amount {
+  min-width: 56px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.45));
+  background: var(--surface, #fff);
+  color: var(--text, #0f172a);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tip-amount:hover { border-color: #f59e0b; }
+
+.tip-amount.active {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(236, 72, 153, 0.12));
+  color: #b45309;
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.4);
+}
+
+.tip-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  border: 1px dashed var(--border, rgba(148, 163, 184, 0.5));
+  font-size: 12.5px;
+  color: var(--text-2, #64748b);
+}
+
+.tip-custom input {
+  width: 76px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text, #0f172a);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.tip-note {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.45));
+  background: var(--surface-2, #f8fafc);
+  color: var(--text, #0f172a);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.tip-note:focus { border-color: #f59e0b; }
+
+.tip-choose-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.points-btn { font-weight: 600; }
