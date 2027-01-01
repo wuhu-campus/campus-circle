@@ -44,7 +44,7 @@ const MODE_TEXT = {
   },
   hunt: {
     title: '猎梦 · 你来拆床',
-    desc: `反过来玩：你操控那个来拆床的猎梦者，守方是自动布防的 AI 宿舍（也可以留真人同屏守床）。破门、啃床、用梦力升级，${TOTAL_NIGHTS} 个夜晚内拆光所有床就算赢。`,
+    desc: `反过来玩：你操控那个来拆床的猎梦者，守方是自动布防的 AI 宿舍。破门、啃床、用梦力升级，${TOTAL_NIGHTS} 个夜晚内拆光所有床就算赢。`,
     sub: '猎梦 · 反向塔防',
     label: '同屏真人守床',
     tag: '猎梦',
@@ -142,7 +142,7 @@ export function render() {
       if (humans > beds) humans = beds;
       if (humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
     }
-    hHd = clamp(hHd, 0, HUMAN_MAX);
+    hHd = 0;
     hAi = clamp(hAi, 0, MAX_ROOMS);
     if (hHd + hAi < 1) hAi = 1;
     if (hHd + hAi > MAX_ROOMS) hAi = MAX_ROOMS - hHd;
@@ -213,9 +213,9 @@ export function render() {
     const coop = playMode === 'coop';
     const tips = hunt
       ? [
-        `这一局你是猎梦者：${huntRooms()} 间宿舍（真人守床 ${hHd} 位${hAi ? ` + AI ${hAi} 间` : ''}），限时 ${TOTAL_NIGHTS * HUNT.nightSeconds} 秒拆光所有床。`,
+        `这一局你是猎梦者：单人对 AI，${hAi} 间宿舍，限时 ${TOTAL_NIGHTS * HUNT.nightSeconds} 秒拆光所有床。`,
         `你有 ${HUNT.lives} 条命、${HUNT.maxHp} 点梦体：被打散一次扣一条命，5 秒后带着 62% 血重新凝回来。`,
-        hHd > 0 ? '同屏非对称：真人守床可以点右侧面板建塔、升门、升床，你负责绕火力、破门、啃床。' : '单人反向塔防：AI 宿舍会自己建塔升门，别硬冲四座炮台中间。',
+        '单人反向塔防：AI 宿舍会自己建塔升门，别硬冲四座炮台中间。',
         '开着键盘 WASD 走位会顺手很多，点击地图也能走；贴到门/床旁边就会自动开拆。',
       ]
       : coop
@@ -272,10 +272,10 @@ export function render() {
             }).join('')}
           </div>
         </div>
-        <div class="tp-setup-count">
-          <span class="tp-setup-label">${hunt ? '同屏真人守床' : txt.label}</span>
+        ${hunt ? '' : `<div class="tp-setup-count">
+          <span class="tp-setup-label">${txt.label}</span>
           <div class="tp-count-row">${humanBtns.join('')}</div>
-        </div>
+        </div>`}
         <div class="tp-setup-count">
           <span class="tp-setup-label">${hunt ? 'AI 宿舍' : 'AI 室友'}</span>
           <div class="tp-count-row">${aiBtns.join('')}</div>
