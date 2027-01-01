@@ -679,7 +679,8 @@ export function applyTangpingItem(state, id, by = null) {
 
   if (id === 'repair') {
     const doorMax = doorMaxHp(state.doorLevel);
-    if (state.doorHp > 0) {
+    // 门还在且真的掉了血：先修门
+    if (state.doorHp > 0 && state.doorHp < doorMax - 0.5) {
       const heal = Math.round(doorMax * 0.35);
       spendGoldFrom(state, by, def.cost);
       state.doorHp = Math.min(doorMax, Math.round(state.doorHp + heal));
@@ -687,11 +688,12 @@ export function applyTangpingItem(state, id, by = null) {
       addFloat(state, `🧰 抢修房门 +${heal}`, DOOR_X, DOOR_Y - 26, '#7dd3fc');
       return { ok: true, item: id };
     }
-    // 门已经破了：改成救血最少的那张床
+    // 门满血或已经被破：改成救血最少的那张床
     if (state.beds) {
-      const target = aliveBeds(state).filter((b) => b.hp > 0)
-        .sort((a, b) => (a.hp / bedMaxOf(state, a)) - (b.hp / bedMaxOf(state, b)))[0];
-      if (!target) return { ok: false, message: '床都被拆了，抢修也没用了' };
+      const hurt = aliveBeds(state).filter((b) => b.hp > 0 && b.hp < bedMaxOf(state, b) - 0.5);
+      const target = hurt.sort((a, b) => (a.hp / bedMaxOf(state, a)) - (b.hp / bedMaxOf(state, b)))[0];
+      if (!aliveBeds(state).length) return { ok: false, message: '床都被拆了，抢修也没用了' };
+      if (!target) return { ok: false, message: '房门和床都是满血，抢修先留着' };
       const max = bedMaxOf(state, target);
       const heal = Math.round(max * 0.3);
       spendGoldFrom(state, by, def.cost);
@@ -702,6 +704,7 @@ export function applyTangpingItem(state, id, by = null) {
     }
     if (state.bedHp <= 0) return { ok: false, message: '床已经被拆了，抢修也没用了' };
     const max = bedMaxHpFor(state, state.bedLevel);
+    if (state.bedHp >= max - 0.5) return { ok: false, message: '房门和床都是满血，抢修先留着' };
     const heal = Math.round(max * 0.3);
     spendGoldFrom(state, by, def.cost);
     state.bedHp = Math.min(max, Math.round(state.bedHp + heal));
