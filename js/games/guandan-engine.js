@@ -455,9 +455,68 @@ function beatScore(candidate, hand, levelRank) {
   return score;
 }
 
+/** 出完这手后大致还要出几手（按不同点数粗算），困难档用它留手数。 */
+function groupsAfter(candidate, hand) {
+  const used = new Map();
+  for (const c of candidate.cards) used.set(c.id, (used.get(c.id) || 0) + 1);
+  const ranks = new Set();
+  for (const c of hand) {
+    if (used.get(c.id)) { used.set(c.id, used.get(c.id) - 1); continue; }
+    ranks.add(c.joker ? 'J' + c.rank : c.rank);
+  }
+  return ranks.size;
+}
+
+/**
+ * AI 选牌。
+ * @param {object[]} hand
+ * @param {number} levelRank
+ * @param {{info:object,cards:object[]}|null} lastPlay
+ * @param {{candidates?:object[], isTeammate?:boolean, danger?:boolean, level?:'easy'|'normal'|'hard'}} opts
+ */
 export function chooseGuandanMove(hand, levelRank, lastPlay, opts = {}) {
   const candidates = opts.candidates || generateGuandanCandidates(hand, levelRank);
   if (!candidates.length) return null;
+  const level = opts.level || 'normal';
+
+  // 简单：随手接牌，不刻意配合，也不轻易拆炸弹
+  if (level === 'easy') {
+    if (!lastPlay) {
+      const low = [...candidates]
+        .sort((a, b) => leadScore(a, hand, levelRank) - leadScore(b, hand, levelRank))
+        .slice(0, 3);
+      return low[Math.floor(Math.random() * low.length)];
+    }
+    if (opts.isTeammate) return null;
+    const beats = candidates.filter((c) => canBeatGuandan(c.info, lastPlay.info) && !isBombInfo(c.info));
+    if (!beats.length) return null;
+    if (Math.random() < 0.25) return null; // 随手就过
+    const low = [...beats]
+      .sort((a, b) => beatScore(a, hand, levelRank) - beatScore(b, hand, levelRank))
+      .slice(0, 3);
+    return low[Math.floor(Math.random() * low.length)];
+  }
+
+  // 困难：先看能不能一把走完，领出时留手数，对手快走完时连炸弹也压
+  if (level === 'hard') {
+    const finish = lastPlay
+      ? candidates.find((c) => c.cards.length === hand.length && canBeatGuandan(c.info, lastPlay.info))
+      : candidates.find((c) => c.cards.length === hand.length);
+    if (finish) return finish;
+    if (lastPlay && opts.isTeammate) return null;
+    if (!lastPlay) {
+      let pool = opts.danger ? [...candidates] : candidates.filter((c) => !isBombInfo(c.info));
+      if (!pool.length) pool = [...candidates];
+      return [...pool].sort((a, b) => groupsAfter(a, hand) - groupsAfter(b, hand)
+        || leadScore(a, hand, levelRank) - leadScore(b, hand, levelRank))[0];
+    }
+    const beats = candidates.filter((c) => canBeatGuandan(c.info, lastPlay.info));
+    if (!beats.length) return null;
+    const nonBomb = beats.filter((c) => !isBombInfo(c.info));
+    const pool = opts.danger || !nonBomb.length ? beats : nonBomb;
+    return [...pool].sort((a, b) => beatScore(a, hand, levelRank) - beatScore(b, hand, levelRank))[0];
+  }
+
   if (!lastPlay) {
     return [...candidates].sort((a, b) => leadScore(a, hand, levelRank) - leadScore(b, hand, levelRank))[0];
   }

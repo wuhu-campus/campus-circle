@@ -435,7 +435,7 @@ export function render(opts = {}) {
     const mode = aiCount > 0 && humans === 1 ? 'bots' : 'local';
     state = newState({ players, mode, difficulty });
     const note = solo
-      ? '单人挑战：这是你唯一的一间房，点圆形空位建造，金币只属于你，床被拆就结束。'
+      ? '单人挑战：这是你唯一的一间房，点方格建造位建造，金币只属于你，床被拆就结束。'
       : `真人和 AI 各守一间房（共 ${players.length} 间）：全场只有一只猎梦轮流砸房，点自己那一列的空位建造，金币各房独立。`;
     rootEl.innerHTML = `<div class="games-page tp-page">
       ${gamesTop('躺平发育 · 竞争分房', `竞争 · ${players.length} 间房 · ${difficultyLabel(difficulty)}`, '可玩')}

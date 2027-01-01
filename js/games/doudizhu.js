@@ -2,6 +2,7 @@
 
 import { icon, escapeHtml, toast } from '../ui.js';
 import { gamesTop, rulesDetails, shuffle, seatAvatarHtml } from './common.js';
+import { aiLevelRowHtml, bindAiLevelRow, readAiLevel, findAiLevel } from './ai-difficulty.js';
 import { cardHtml, cardBackHtml, enableCardDragSelect, fitHandSpacing } from './cards.js';
 import { state as appState } from '../context.js';
 
@@ -390,7 +391,7 @@ export function chooseBeatMove(candidates, hand) {
   return [...pool].sort((a, b) => beatScore(a) - beatScore(b))[0];
 }
 
-export function aiWantBid(hand) {
+export function aiWantBid(hand, level = 'normal') {
   let score = 0;
   const counts = new Map();
   for (const c of hand) counts.set(c.rank, (counts.get(c.rank) || 0) + 1);
@@ -399,33 +400,96 @@ export function aiWantBid(hand) {
   score += (counts.get(15) || 0) * 0.72;
   score += (counts.get(14) || 0) * 0.34;
   for (const [r, v] of counts) if (r <= 15 && v === 4) score += 2.0;
+  const lv = findAiLevel('doudizhu', level).id;
+  if (lv === 'easy') return score >= 3.8;   // 保守：牌不够硬就不叫
+  if (lv === 'hard') return score >= 2.3;   // 激进：牌型顺就叫，抢地主拿底牌
   return score >= 2.8;
 }
 
-export function decideAiMove(state, player) {
+/** 手牌「手数」估计：还要出几手才能走完（按不同点数粗算，用于困难档留手数）。 */
+function handGroupsAfter(candidate, hand) {
+  const used = new Map();
+  for (const c of candidate.cards) used.set(c.id, (used.get(c.id) || 0) + 1);
+  const rankSet = new Set();
+  for (const c of hand) {
+    if (used.get(c.id)) { used.set(c.id, used.get(c.id) - 1); continue; }
+    rankSet.add(c.rank);
+  }
+  return rankSet.size;
+}
+
+/**
+ * AI 出牌决策。
+ * @param {object} state
+ * @param {number} player 1 或 2
+ * @param {'easy'|'normal'|'hard'} level 难度
+ */
+export function decideAiMove(state, player, level = 'normal') {
+  const lv = findAiLevel('doudizhu', level).id;
   const hand = state.hands[player];
   const last = state.lastPlay;
   const candidates = generateCandidates(hand);
+  if (!candidates.length) return null;
+
+  const isLandlord = player === state.landlord;
+  const lastPlayer = last ? last.player : -1;
+  const lastIsTeammate = !!last && !isLandlord && state.landlord !== lastPlayer && lastPlayer !== player;
+  const opponents = isLandlord ? [0, 1, 2].filter((s) => s !== state.landlord) : [state.landlord];
+  const oppMin = Math.min(...opponents.map((s) => state.hands[s].length));
+
+  // 一把走完永远优先
+  const finish = candidates.find((c) => c.cards.length === hand.length && (!last || canBeat(c.info, last.info)));
+  if (finish && !(last && lastIsTeammate)) return finish;
+
+  // 简单：先出小牌、清牌随意，不用炸弹，也不主动配合
+  if (lv === 'easy') {
+    if (last && lastIsTeammate) return null;
+    const safe = candidates.filter((c) => !isBombInfo(c.info));
+    if (!safe.length) return null;
+    if (last) {
+      const beats = safe.filter((c) => canBeat(c.info, last.info));
+      if (!beats.length) return null;
+      if (Math.random() < 0.3) return null; // 随手就过
+      const low = [...beats].sort((a, b) => beatScore(a) - beatScore(b)).slice(0, 3);
+      return low[Math.floor(Math.random() * low.length)];
+    }
+    const low = [...safe].sort((a, b) => leadScore(a, hand) - leadScore(b, hand)).slice(0, 3);
+    return low[Math.floor(Math.random() * low.length)];
+  }
+
+  // 困难：能压就压、留手数、对手快走完时连炸弹也照打
+  if (lv === 'hard') {
+    if (last && lastIsTeammate) return null;
+    if (!last) {
+      let pool = oppMin <= 2 ? [...candidates] : candidates.filter((c) => !isBombInfo(c.info));
+      if (!pool.length) pool = [...candidates];
+      // 对手只剩 1 张时别甩单张给他走
+      if (oppMin <= 1) {
+        const multi = pool.filter((c) => c.cards.length > 1);
+        if (multi.length) pool = multi;
+      }
+      return [...pool].sort((a, b) => handGroupsAfter(a, hand) - handGroupsAfter(b, hand)
+        || leadScore(a, hand) - leadScore(b, hand))[0];
+    }
+    const beats = candidates.filter((c) => canBeat(c.info, last.info));
+    if (!beats.length) return null;
+    const nonBomb = beats.filter((c) => !isBombInfo(c.info));
+    const pool = oppMin <= 4 || !nonBomb.length ? beats : nonBomb;
+    return [...pool].sort((a, b) => beatScore(a) - beatScore(b))[0];
+  }
+
+  // 普通：原有关键牌与配合逻辑
   if (!last) {
     return chooseLeadMove(candidates, hand);
   }
-  const isLandlord = player === state.landlord;
-  const lastPlayer = last.player;
-  const lastIsTeammate = !isLandlord && state.landlord !== lastPlayer && lastPlayer !== player;
   if (lastIsTeammate) {
     return candidates.find((c) => c.cards.length === hand.length && canBeat(c.info, last.info)) || null;
   }
   const beats = candidates.filter((c) => canBeat(c.info, last.info));
   if (!beats.length) return null;
-  const finish = beats.find((c) => c.cards.length === hand.length);
-  if (finish) return finish;
   const nonBomb = beats.filter((c) => !isBombInfo(c.info));
   if (nonBomb.length) return chooseBeatMove(nonBomb, hand);
-  const landlordHand = state.hands[state.landlord].length;
-  const opponentMin = isLandlord
-    ? Math.min(...[0, 1, 2].filter((s) => s !== state.landlord).map((s) => state.hands[s].length))
-    : landlordHand;
-  if (opponentMin <= 2 || last.cards.length >= 4 || hand.length <= 5) {
+  if (oppMin <= 2 || last.cards.length >= 4 || hand.length <= 5) {
     return chooseBeatMove(beats, hand);
   }
   return null;
@@ -438,6 +502,7 @@ export function rulesHtml() {
     <li><b>牌型：</b>支持单张、对子、三张、三带一、三带二、顺子（≥5 张连续单牌）、连对（≥3 对连续对子）、飞机（连续三张，可带等量单牌或对子）、四带二、四带两对、炸弹与王炸。</li>
     <li><b>大小：</b>3 &lt; 4 &lt; … &lt; 10 &lt; J &lt; Q &lt; K &lt; A &lt; 2 &lt; 小王 &lt; 大王。普通牌型必须同类型且张数相同才能压过；炸弹可压任意普通牌，王炸最大。</li>
     <li><b>倍数：</b>每出一个炸弹或王炸，本局倍数翻倍；春天 / 反春也会翻倍。AI 会配合队友：农民队友出牌时通常选择「不要」让队友继续领出。</li>
+    <li><b>AI 难度：</b>「简单」出牌随意、防守松、不爱用炸弹；「普通」会压牌、会喂队友；「困难」按各方剩牌算张数、尽量留手数抢先手，对手只剩几张时不惜炸弹拦截。可在牌桌上方随时切换，下一手立即生效。</li>
     <li><b>操作：</b>点击手牌选中或取消，点击「出牌」打出；「提示」自动帮你选出一手可出的牌；「不要」仅在有上家出牌时可用。</li>
   </ul>`;
 }
@@ -459,6 +524,7 @@ function newState() {
     bombs: 0,
     playCounts: [0, 0, 0],
     round: 0,
+    level: readAiLevel('doudizhu'),
     result: null,
     stats: { wins: 0, losses: 0 },
     aiThinking: false,
@@ -500,7 +566,7 @@ export function render() {
   let timer = null;
   let resizeHandler = null;
   const html = `<div class="games-page ddz-page">
-    ${gamesTop('斗地主', '经典三人扑克 · 1 名玩家 + 2 名 AI', '可玩')}
+    ${gamesTop('斗地主', '经典三人扑克 · 1 名玩家 + 2 名 AI · 三档难度', '可玩')}
     <div class="ddz-layout">
       <section class="card ddz-table-card">
         <div class="ddz-table">
@@ -523,6 +589,7 @@ export function render() {
             <div class="ddz-hand" id="ddz-hand" aria-label="你的手牌"></div>
           </div>
         </div>
+        ${aiLevelRowHtml('doudizhu', { hidden: false })}
         <div class="ddz-actions" id="ddz-actions"></div>
         <p class="games-note" id="ddz-hint">${icon('info')} 点击手牌选择，再点击「出牌」；不确定时可以用「提示」。</p>
       </section>
@@ -564,6 +631,12 @@ export function render() {
         round: page.querySelector('#ddz-round'),
       };
 
+      const diff = bindAiLevelRow(page, 'doudizhu', (level, cfg) => {
+        state.level = level;
+        render();
+        toast(`AI 难度已切换为「${cfg.label}」：${cfg.note}`, 'info', 2200);
+      });
+
       function clearTimer() {
         if (timer) {
           clearTimeout(timer);
@@ -586,9 +659,11 @@ export function render() {
         for (let i = 0; i < 3; i++) sortHand(hands[i]);
         const keepStats = state.stats;
         const prevRound = state.round;
+        const keepLevel = state.level;
         Object.assign(state, newState());
         state.stats = keepStats;
         state.round = incrementRound ? prevRound + 1 : Math.max(1, prevRound);
+        state.level = keepLevel;
         state.hands = hands;
         state.bottom = bottom;
         state.log = [];
@@ -622,7 +697,7 @@ export function render() {
           timer = null;
           if (state.phase !== 'bid' || state.bidTurn !== step) { render(); return; }
           const ai = step;
-          if (aiWantBid(state.hands[ai])) {
+          if (aiWantBid(state.hands[ai], state.level)) {
             state.actions[ai] = '叫地主';
             setLandlord(ai);
           } else {
@@ -718,7 +793,7 @@ export function render() {
           state.aiThinking = false;
           if (state.phase !== 'play' || state.current === 0) { render(); return; }
           const player = state.current;
-          const move = decideAiMove(state, player);
+          const move = decideAiMove(state, player, state.level);
           if (move) playCards(player, move.cards, move.info);
           else passTurn(player);
         }, 620);
@@ -928,6 +1003,7 @@ export function render() {
           ? state.log.map((line) => `<li class="ddz-log-item">${escapeHtml(line)}</li>`).join('')
           : '<li class="ddz-log-empty">还没有记录，快开始对局吧～</li>';
         el.round.textContent = `第 ${state.round} 局`;
+        diff.sync(state.level);
       }
 
       el.hand.addEventListener('click', onHandClick);

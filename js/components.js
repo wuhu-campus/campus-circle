@@ -1,6 +1,6 @@
 // 复用组件：帖子卡片、栏目标签、附件胶囊、空状态
 
-import { icon, escapeHtml, avatarHtml, fmtRelative, fmtSize, highlight, toast, confirmDialog, titleBadgeHtml, roleBadgeHtml, brandMarkHtml } from './ui.js';
+import { icon, escapeHtml, avatarHtml, fmtRelative, fmtSize, highlight, toast, confirmDialog, titleBadgeHtml, roleBadgeHtml, brandMarkHtml, openModal, closeModal } from './ui.js';
 import { api, triggerDownload } from './api.js';
 import { assetUrl } from './config.js';
 
@@ -67,6 +67,9 @@ export function postCardHtml(post, { query = '', allowDelete = false, canModerat
   const paidChip = Number(post.pointsPrice) > 0
     ? `<span class="paid-chip ${post.locked ? 'locked' : 'unlocked'}">${post.locked ? '🔒' : '✦'} 付费 ${Number(post.pointsPrice)} 积分${post.locked ? ' · 解锁后可查看' : ' · 已解锁'}</span>`
     : '';
+  const tipChip = Number(post.tipTotal) > 0
+    ? `<span class="tip-chip" title="${Number(post.tipCount) || 0} 人次打赏">✦ 获打赏 ${Number(post.tipTotal)}</span>`
+    : '';
   const quickDl = isFile ? (files.length === 1 ? files[0] : null) : post.attachment;
   const dlBtn = quickDl
     ? `<button class="act-btn dl-btn" data-download-post="${escapeHtml(post.id)}" data-dl-url="${escapeHtml(quickDl.url)}" data-dl-name="${escapeHtml(quickDl.name)}" aria-label="下载附件" title="下载附件">${icon('download')}<span>下载</span></button>`
@@ -91,6 +94,7 @@ export function postCardHtml(post, { query = '', allowDelete = false, canModerat
       ${coverHtml}
       <h3 class="post-title">${highlight(post.title, q)}</h3>
       ${paidChip}
+      ${tipChip}
       ${excerptHtml}
       ${imagesHtml}
       ${libraryHtml}
@@ -267,4 +271,149 @@ export function bindPostActions(root, {
       }
     }
   });
+}
+
+// ---------------- 积分打赏 / 转账（帖子详情页与同学主页共用） ----------------
+
+/**
+ * 打赏弹窗：帖子打赏给作者（传 post）或主页打赏给同学（传 toUser）。
+ * 只负责发请求与刷新回调，余额不足时引导去签到。
+ */
+export async function openTipDialog({ post = null, toUser = null, onDone = null } = {}) {
+  let catalog = null;
+  try { catalog = await api('/api/points', { silent: true }); } catch (_) { catalog = null; }
+  const tipSpec = (catalog && catalog.tip) || { min: 1, max: 200, presets: [5, 10, 20, 50] };
+  const wallet = (catalog && catalog.wallet) || {};
+  const balance = Number(wallet.balance) || 0;
+  const unlimited = !!wallet.unlimited;
+  const targetName = post ? (post.author && post.author.nickname) || '作者' : (toUser && toUser.nickname) || '同学';
+  const title = post ? `打赏「${post.title}」` : `打赏 ${targetName}`;
+  const presets = Array.isArray(tipSpec.presets) && tipSpec.presets.length ? tipSpec.presets : [5, 10, 20, 50];
+
+  let amount = presets[0];
+  let note = '';
+  const overlay = openModal(`<div class="tip-choose">
+    <div class="tip-choose-head">
+      <h3>✦ ${escapeHtml(title)}</h3>
+      <button class="icon-btn" data-close aria-label="关闭">${icon('close')}</button>
+    </div>
+    <p class="tip-choose-tip">打赏的积分直接进 ${escapeHtml(targetName)} 的余额 · ${unlimited ? '圈主无限积分' : `我的余额 ${balance} 积分`}</p>
+    <div class="tip-amounts">${presets.map((p, i) => `<button type="button" class="tip-amount${i === 0 ? ' active' : ''}" data-tip-amount="${Number(p)}">${Number(p)}</button>`).join('')}
+      <label class="tip-custom"><span>自定义</span><input id="tip-custom-input" type="number" min="${Number(tipSpec.min) || 1}" max="${Number(tipSpec.max) || 200}" step="1" inputmode="numeric" placeholder="${Number(tipSpec.min) || 1}~${Number(tipSpec.max) || 200}"></label>
+    </div>
+    <input id="tip-note" class="tip-note" type="text" maxlength="40" placeholder="给它加句话（可选）">
+    <div class="tip-choose-foot">
+      <a class="btn btn-ghost btn-sm" href="#/wallet?tab=checkin" data-close>去签到领积分</a>
+      <button type="button" class="btn btn-primary btn-sm" id="tip-submit">${icon('send')}<span>打赏 ${amount} 积分</span></button>
+    </div>
+  </div>`);
+  if (!overlay) return null;
+
+  const submitBtn = overlay.querySelector('#tip-submit');
+  const customInput = overlay.querySelector('#tip-custom-input');
+  const noteInput = overlay.querySelector('#tip-note');
+  const syncLabel = () => { submitBtn.querySelector('span').textContent = `打赏 ${amount} 积分`; };
+
+  overlay.querySelectorAll('[data-tip-amount]').forEach((b) => {
+    b.addEventListener('click', () => {
+      amount = Number(b.dataset.tipAmount) || 0;
+      overlay.querySelectorAll('[data-tip-amount]').forEach((x) => x.classList.toggle('active', x === b));
+      if (customInput) customInput.value = '';
+      syncLabel();
+    });
+  });
+  if (customInput) {
+    customInput.addEventListener('input', () => {
+      const n = Math.trunc(Number(customInput.value) || 0);
+      if (n) {
+        amount = n;
+        overlay.querySelectorAll('[data-tip-amount]').forEach((x) => x.classList.remove('active'));
+        syncLabel();
+      }
+    });
+  }
+  if (noteInput) noteInput.addEventListener('input', () => { note = noteInput.value.trim(); });
+
+  submitBtn.addEventListener('click', async () => {
+    if (submitBtn.dataset.busy === '1') return;
+    const min = Number(tipSpec.min) || 1;
+    const max = Number(tipSpec.max) || 200;
+    if (!amount || amount < min || amount > max) { toast(`单次打赏需在 ${min}~${max} 积分之间`, 'error'); return; }
+    if (!unlimited && amount > balance) { toast(`积分不足，还差 ${amount - balance}，先去签到领积分吧`, 'error'); return; }
+    submitBtn.dataset.busy = '1';
+    submitBtn.disabled = true;
+    const raw = submitBtn.innerHTML;
+    submitBtn.innerHTML = '<span class="spinner light"></span><span>打赏中…</span>';
+    try {
+      const res = await api('/api/points/tip', {
+        method: 'POST',
+        body: post ? { postId: post.id, amount, note } : { toUserId: toUser.id, amount, note },
+      });
+      toast(`已打赏 ${Number(res.amount) || amount} 积分给 ${targetName}`, 'success', 2600);
+      closeModal();
+      if (onDone) onDone(res);
+    } catch (err) {
+      submitBtn.innerHTML = raw;
+      submitBtn.disabled = false;
+      submitBtn.dataset.busy = '';
+      toast(err.message || '打赏失败，请稍后重试', 'error');
+    }
+  });
+  return overlay;
+}
+
+/** 给某位同学转积分（复用钱包转账接口，弹窗里直接填金额） */
+export async function openTransferDialog({ toUser, onDone = null } = {}) {
+  let catalog = null;
+  try { catalog = await api('/api/points', { silent: true }); } catch (_) { catalog = null; }
+  const spec = (catalog && catalog.transfer) || { min: 1, max: 1000 };
+  const wallet = (catalog && catalog.wallet) || {};
+  const balance = Number(wallet.balance) || 0;
+  const unlimited = !!wallet.unlimited;
+  const overlay = openModal(`<div class="tip-choose">
+    <div class="tip-choose-head">
+      <h3>✦ 转积分给 ${escapeHtml(toUser.nickname)}</h3>
+      <button class="icon-btn" data-close aria-label="关闭">${icon('close')}</button>
+    </div>
+    <p class="tip-choose-tip">账号 ${Number(toUser.accountNo) || '—'} · ${unlimited ? '圈主无限积分' : `我的余额 ${balance} 积分`}</p>
+    <div class="tip-amounts">
+      <label class="tip-custom"><span>数量</span><input id="transfer-amount" type="number" min="${Number(spec.min) || 1}" max="${Number(spec.max) || 1000}" step="1" inputmode="numeric" placeholder="${Number(spec.min) || 1}~${Number(spec.max) || 1000}" autofocus></label>
+    </div>
+    <input id="transfer-memo" class="tip-note" type="text" maxlength="40" placeholder="备注（可选）">
+    <div class="tip-choose-foot">
+      <button type="button" class="btn btn-ghost btn-sm" data-close>取消</button>
+      <button type="button" class="btn btn-primary btn-sm" id="transfer-submit">${icon('send')}<span>确认转账</span></button>
+    </div>
+  </div>`);
+  if (!overlay) return null;
+  const input = overlay.querySelector('#transfer-amount');
+  const memoInput = overlay.querySelector('#transfer-memo');
+  const submitBtn = overlay.querySelector('#transfer-submit');
+  submitBtn.addEventListener('click', async () => {
+    if (submitBtn.dataset.busy === '1') return;
+    const amount = Math.trunc(Number(input.value) || 0);
+    const min = Number(spec.min) || 1;
+    const max = Number(spec.max) || 1000;
+    if (!amount || amount < min || amount > max) { toast(`单次转账需在 ${min}~${max} 积分之间`, 'error'); return; }
+    if (!unlimited && amount > balance) { toast(`积分不足，还差 ${amount - balance}`, 'error'); return; }
+    submitBtn.dataset.busy = '1';
+    submitBtn.disabled = true;
+    const raw = submitBtn.innerHTML;
+    submitBtn.innerHTML = '<span class="spinner light"></span><span>转账中…</span>';
+    try {
+      const res = await api('/api/points/transfer', {
+        method: 'POST',
+        body: { toUserId: toUser.id, amount, memo: (memoInput && memoInput.value.trim()) || '' },
+      });
+      toast(`已转 ${Number(res.amount) || amount} 积分给 ${toUser.nickname}`, 'success', 2600);
+      closeModal();
+      if (onDone) onDone(res);
+    } catch (err) {
+      submitBtn.innerHTML = raw;
+      submitBtn.disabled = false;
+      submitBtn.dataset.busy = '';
+      toast(err.message || '转账失败，请稍后重试', 'error');
+    }
+  });
+  return overlay;
 }

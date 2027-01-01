@@ -6,7 +6,7 @@ import {
 } from '../ui.js';
 import { api } from '../api.js';
 import { ctx } from '../context.js';
-import { postCardHtml, bindPostActions, emptyState, mobileHeader } from '../components.js';
+import { postCardHtml, bindPostActions, emptyState, mobileHeader, openTipDialog, openTransferDialog } from '../components.js';
 
 export async function renderUser(ctxArg, id) {
   let data;
@@ -46,6 +46,10 @@ export async function renderUser(ctxArg, id) {
   } else {
     actionsHtml = `<button class="btn btn-primary" id="user-add-friend">${icon('plus')}<span>加为好友</span></button>`;
   }
+  // 任何关系下都能给 TA 打赏 / 转积分（好友关系把这两个放在最前面）
+  const pointsActions = `<button class="btn btn-ghost points-btn" id="user-tip">${icon('gift') || '✦'}<span>打赏</span></button>
+    <button class="btn btn-ghost points-btn" id="user-transfer">${icon('send')}<span>转积分</span></button>`;
+  actionsHtml = relation === 'friend' ? (pointsActions + actionsHtml) : (actionsHtml + pointsActions);
 
   const html = `<div class="user-page">
     <header class="mobile-top">
@@ -200,6 +204,36 @@ export async function renderUser(ctxArg, id) {
 
       const addBtn = page.querySelector('#user-add-friend');
       if (addBtn) addBtn.addEventListener('click', openGreetingModal);
+
+      const tipBtn = page.querySelector('#user-tip');
+      if (tipBtn) {
+        tipBtn.addEventListener('click', () => {
+          if (tipBtn.dataset.busy === '1') return;
+          tipBtn.dataset.busy = '1';
+          openTipDialog({ toUser: user, onDone: () => { tipBtn.dataset.busy = ''; ctx.refreshMe(); } })
+            .then((overlay) => {
+              if (!overlay) tipBtn.dataset.busy = '';
+              else overlay.addEventListener('click', (e) => {
+                if (e.target === overlay || e.target.closest('[data-close]')) tipBtn.dataset.busy = '';
+              });
+            });
+        });
+      }
+
+      const transferBtn = page.querySelector('#user-transfer');
+      if (transferBtn) {
+        transferBtn.addEventListener('click', () => {
+          if (transferBtn.dataset.busy === '1') return;
+          transferBtn.dataset.busy = '1';
+          openTransferDialog({ toUser: user, onDone: () => { transferBtn.dataset.busy = ''; ctx.refreshMe(); } })
+            .then((overlay) => {
+              if (!overlay) transferBtn.dataset.busy = '';
+              else overlay.addEventListener('click', (e) => {
+                if (e.target === overlay || e.target.closest('[data-close]')) transferBtn.dataset.busy = '';
+              });
+            });
+        });
+      }
 
       const removeBtn = page.querySelector('#user-remove-friend');
       if (removeBtn) {

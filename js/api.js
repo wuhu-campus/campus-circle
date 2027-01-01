@@ -129,6 +129,13 @@ function writeCache(key, data, persist) {
   }
 }
 
+// 把「一次聚合请求」里顺带拿到的数据预先塞进 GET 缓存，让后续同一 URL 的请求直接命中，
+// 不再多发一次往返（/api/boot 里的 feed / conversations 就是这么复用的）。
+export function seedApiCache(path, data, persist = false) {
+  if (!path || data === undefined || data === null) return;
+  writeCache(String(path), data, !!persist);
+}
+
 // ---- 会话 token 持久化（纯 Bearer；不依赖 Cookie）----
 export function getToken() {
   try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; }

@@ -4,7 +4,7 @@
 
 import {
   W, H, DOOR_X, DOOR_Y, BED_X, BED_Y, LANE_L, LANE_R, JOIN_Y,
-  doorMaxHp, bedMaxHp, gunRange, slowRange, bedMaxHpFor, bedMaxOf, bossStatsFor,
+  doorMaxHp, bedMaxHp, gunRange, slowRange, bedMaxHpFor, bedMaxOf, bossStatsFor, slotHalf,
 } from './tangping-engine.js';
 import { bossTier, BOSS } from './tangping-boss.js';
 
@@ -314,35 +314,46 @@ function bgLayer() {
 
 function slotSprite(selected, occupied) {
   const key = `slot:${selected ? 1 : 0}:${occupied ? 1 : 0}`;
-  return sprite(key, 76, 76, (g) => {
-    const cx = 38, cy = 38, R = 27;
-    // 底座阴影
-    g.fillStyle = rg(g, cx, cy + 4, 4, R + 8, [[0, 'rgba(2,6,23,0.55)'], [1, 'rgba(2,6,23,0)']]);
-    g.beginPath(); g.arc(cx, cy + 4, R + 8, 0, Math.PI * 2); g.fill();
-    // 圆盘
-    g.fillStyle = grad(g, cx, cy - R, cx, cy + R, occupied
-      ? [[0, 'rgba(30,41,59,0.95)'], [1, 'rgba(12,20,36,0.95)']]
-      : [[0, 'rgba(26,38,58,0.72)'], [1, 'rgba(12,20,36,0.72)']]);
-    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
-    // 边缘
-    g.lineWidth = selected ? 3 : 2;
-    g.strokeStyle = selected ? '#60a5fa' : 'rgba(148,163,184,0.5)';
-    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
-    // 内圈符文
-    g.strokeStyle = selected ? 'rgba(96,165,250,0.55)' : 'rgba(148,163,184,0.28)';
-    g.lineWidth = 1.2;
-    g.beginPath(); g.arc(cx, cy, R - 6, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = selected ? 'rgba(147,197,253,0.35)' : 'rgba(148,163,184,0.16)';
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
+  return sprite(key, 72, 72, (g) => {
+    const S = 72;
+    const x0 = 2, y0 = 2, d = S - 4, x1 = x0 + d, y1 = y0 + d;
+    const rad = 9;
+    // 格子底面（地板上的空地）
+    g.fillStyle = occupied
+      ? grad(g, 0, y0, 0, y1, [[0, 'rgba(20,32,52,0.95)'], [1, 'rgba(10,18,32,0.95)']])
+      : grad(g, 0, y0, 0, y1, [[0, 'rgba(37,55,84,0.55)'], [1, 'rgba(17,28,47,0.5)']]);
+    rrPath(g, x0, y0, d, d, rad);
+    g.fill();
+    // 方格：4×4 细分线
+    g.strokeStyle = occupied ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.32)';
+    g.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const vx = x0 + (d * i) / 4;
+      g.beginPath(); g.moveTo(vx, y0 + 4); g.lineTo(vx, y1 - 4); g.stroke();
+      const hy = y0 + (d * i) / 4;
+      g.beginPath(); g.moveTo(x0 + 4, hy); g.lineTo(x1 - 4, hy); g.stroke();
+    }
+    // 虚线边
+    g.setLineDash([7, 5]);
+    g.lineWidth = selected ? 2.6 : 1.8;
+    g.strokeStyle = selected ? '#60a5fa' : (occupied ? 'rgba(148,163,184,0.45)' : 'rgba(147,197,253,0.6)');
+    rrPath(g, x0 + 0.5, y0 + 0.5, d - 1, d - 1, rad);
+    g.stroke();
+    g.setLineDash([]);
+    // 四角锚点
+    g.strokeStyle = selected ? 'rgba(147,197,253,0.95)' : 'rgba(148,163,184,0.6)';
+    g.lineWidth = 2.6;
+    g.lineCap = 'round';
+    const L = 10;
+    for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
       g.beginPath();
-      g.moveTo(cx + Math.cos(a) * (R - 6), cy + Math.sin(a) * (R - 6));
-      g.lineTo(cx + Math.cos(a) * (R - 1.5), cy + Math.sin(a) * (R - 1.5));
+      g.moveTo(ax + sx * L, ay); g.lineTo(ax, ay); g.lineTo(ax, ay + sy * L);
       g.stroke();
     }
     if (selected) {
-      g.fillStyle = rg(g, cx, cy, R - 4, R + 6, [[0, 'rgba(96,165,250,0)'], [1, 'rgba(96,165,250,0.30)']]);
-      g.beginPath(); g.arc(cx, cy, R + 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = rg(g, S / 2, S / 2, d * 0.34, d * 0.62, [[0, 'rgba(96,165,250,0)'], [1, 'rgba(96,165,250,0.26)']]);
+      rrPath(g, x0 - 2, y0 - 2, d + 4, d + 4, rad + 2);
+      g.fill();
     }
   });
 }
@@ -875,6 +886,60 @@ function sleeperSprite() {
   });
 }
 
+// ---------- emoji 版床与躺平小人（回到原版的观感） ----------
+
+const EMOJI_FONT = (size) => `${Math.round(size)}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Segoe UI Symbol",system-ui,sans-serif`;
+
+export function emojiGlyph(ctx, ch, x, y, size, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.font = EMOJI_FONT(size);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(ch, x, y);
+  ctx.restore();
+}
+
+/**
+ * emoji 版床：🛏️ 是床体，😴 是躺平的小人，💤/💰 是零碎的符号
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} cx 床中心 x
+ * @param {number} cy 床中心 y
+ * @param {number} w 床宽（与旧贴图 200 宽对齐，用来算 emoji 字号与小人位置）
+ */
+export function drawEmojiBed(ctx, cx, cy, w, opts = {}) {
+  const size = Math.max(46, opts.size || w * 0.9);
+  const alpha = opts.alpha == null ? 1 : opts.alpha;
+  const t = opts.time || 0;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = rg(ctx, cx, cy + size * 0.3, size * 0.2, size * 0.6, [[0, 'rgba(2,6,23,0.45)'], [1, 'rgba(2,6,23,0)']]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + size * 0.3, size * 0.52, size * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  emojiGlyph(ctx, '🛏️', cx, cy, size, alpha);
+  const sleeperSize = opts.sleeperSize || size * 0.2;
+  const sleepers = opts.sleepers || [{ x: cx - w * 0.27, y: cy + size * 0.03 }];
+  for (const s of sleepers) emojiGlyph(ctx, '😴', s.x, s.y, sleeperSize, alpha);
+  if (opts.zz !== false && sleepers.length) {
+    const head = sleepers[0];
+    for (let i = 0; i < 2; i++) {
+      const k = (t * 0.55 + i * 0.5) % 1;
+      emojiGlyph(ctx, i ? 'Z' : 'z', head.x + sleeperSize * 0.9 + i * sleeperSize * 0.2,
+        head.y - sleeperSize * 0.78 - k * sleeperSize * 0.3,
+        sleeperSize * (0.34 + i * 0.12), alpha * (0.85 - k * 0.5));
+    }
+  }
+  if (opts.coin) {
+    const bob = Math.sin(t * 4) * 2;
+    emojiGlyph(ctx, '💰',
+      opts.coinX != null ? opts.coinX : cx + w * 0.34,
+      (opts.coinY != null ? opts.coinY : cy - size * 0.4) + bob,
+      opts.coinSize || Math.max(12, w * 0.13), alpha * 0.95);
+  }
+}
+
 function coinSprite() {
   return sprite('coin', 18, 18, (g) => {
     g.fillStyle = rg(g, 9, 9, 1, 9, [[0, '#fef9c3'], [0.6, '#fbbf24'], [1, '#b45309']]);
@@ -1165,26 +1230,23 @@ function drawRoom(ctx, state) {
       const h = bed.h;
       const labelY = bed.y + h * 0.5 - 8;
       if (!bed.alive) {
-        ctx.save();
-        ctx.globalAlpha = 0.45;
-        blitAt(ctx, bedBaseSprite(), bed.x, bed.y, w, h);
-        ctx.restore();
+        drawEmojiBed(ctx, bed.x, bed.y, w, { alpha: 0.4, sleepers: [], zz: false, size: Math.max(46, w * 0.82) });
         label(ctx, `${bed.name} · 出局`, bed.x, labelY, '#f87171', 10);
         continue;
       }
       if (!bed.occupied) {
-        ctx.save();
-        ctx.globalAlpha = 0.45;
-        blitAt(ctx, bedBaseSprite(), bed.x, bed.y, w, h);
-        ctx.restore();
+        drawEmojiBed(ctx, bed.x, bed.y, w, { alpha: 0.42, sleepers: [], zz: false, size: Math.max(46, w * 0.82) });
         label(ctx, '空床 · 待入住', bed.x, labelY, '#94a3b8', 10);
         continue;
       }
-      blitAt(ctx, bedBaseSprite(), bed.x, bed.y, w, h);
-      blitAt(ctx, blanketSprite(tier), bed.x + w * 0.14, bed.y + 4, w * 0.56, h * 0.6);
-      const sleeperSize = Math.min(44, w * 0.36);
-      blitAt(ctx, sleeperSprite(), bed.x - w * 0.3, bed.y - sleeperSize * 0.22, sleeperSize, sleeperSize);
-      blitAt(ctx, coinSprite(), bed.x + w * 0.26, bed.y - h * 0.3, 14, 14, 0, 0.85 + 0.15 * Math.sin(now * 4));
+      drawEmojiBed(ctx, bed.x, bed.y, w, {
+        time: now,
+        sleeperSize: Math.max(18, w * 0.2),
+        coin: true,
+        coinX: bed.x + w * 0.34,
+        coinY: bed.y - h * 0.34,
+        coinSize: Math.max(12, w * 0.13),
+      });
       drawBar(ctx, bed.x - w * 0.38, bed.y - h * 0.5 - 9, w * 0.76, 6, ratio, { low: ratio <= 0.25, mid: ratio <= 0.5 });
       label(ctx, `${bed.name} · Lv.${bed.level}`, bed.x, labelY, bed.color, 10);
       if (state.activeBed === bed.id) {
@@ -1206,15 +1268,19 @@ function drawRoom(ctx, state) {
     // 合作 · 多人床：床跟着人数一起变宽，一排脑袋从被子里冒出来
     const bedW = 200 + 46 * (crew - 1);
     const bedH = 110 + 6 * (crew - 1);
-    blitAt(ctx, bedBaseSprite(), BED_X, BED_Y + 2, bedW, bedH);
-    blitAt(ctx, blanketSprite(bedTier), BED_X + bedW * 0.16, BED_Y + 6, 112 + 26 * (crew - 1), 70);
-    const inner = bedW * 0.62;
+    const inner = bedW * 0.58;
     const gap = crew > 1 ? inner / (crew - 1) : 0;
-    for (let i = 0; i < crew; i++) {
-      const sx = BED_X - inner / 2 + gap * i;
-      blitAt(ctx, sleeperSprite(), sx, BED_Y - 8, 52, 52);
-    }
-    blitAt(ctx, coinSprite(), BED_X + bedW * 0.34, BED_Y - 26, 16, 16, 0, 0.85 + 0.15 * Math.sin((state.time || 0) * 4));
+    const heads = [];
+    for (let i = 0; i < crew; i++) heads.push({ x: BED_X - inner / 2 + gap * i, y: BED_Y - 6 });
+    drawEmojiBed(ctx, BED_X, BED_Y + 2, bedW, {
+      time: state.time || 0,
+      sleeperSize: Math.min(46, bedW * 0.16),
+      sleepers: heads,
+      coin: true,
+      coinX: BED_X + bedW * 0.36,
+      coinY: BED_Y - 26,
+      coinSize: 16,
+    });
     // 同床名单
     const names = state.sleepers.map((p) => p.name).join(' · ');
     label(ctx, `👥 ${names}`, BED_X, BED_Y - 46, '#93c5fd', 11);
@@ -1222,10 +1288,14 @@ function drawRoom(ctx, state) {
     label(ctx, `多人床 Lv.${state.bedLevel} · ${Math.ceil(Math.max(0, state.bedHp))}/${bedMax} · ${crew} 人同床`, BED_X, BED_Y + 78, '#cbd5e1', 11);
     return;
   }
-  blitAt(ctx, bedBaseSprite(), BED_X, BED_Y + 2, 200, 110);
-  blitAt(ctx, sleeperSprite(), BED_X - 57, BED_Y + 3, 64, 64);
-  blitAt(ctx, blanketSprite(bedTier), BED_X + 32, BED_Y + 4, 112, 70);
-  blitAt(ctx, coinSprite(), BED_X + 64, BED_Y - 28, 16, 16, 0, 0.85 + 0.15 * Math.sin((state.time || 0) * 4));
+  drawEmojiBed(ctx, BED_X, BED_Y + 2, 200, {
+    time: state.time || 0,
+    sleeperSize: 34,
+    coin: true,
+    coinX: BED_X + 68,
+    coinY: BED_Y - 30,
+    coinSize: 16,
+  });
 
   drawBar(ctx, BED_X - 66, BED_Y + 62, 132, 8, bedRatio, { low: bedRatio <= 0.25, mid: bedRatio <= 0.5 });
   label(ctx, `床 Lv.${state.bedLevel} · ${Math.ceil(Math.max(0, state.bedHp))}/${bedMax}`, BED_X, BED_Y + 78, '#cbd5e1', 11);
@@ -1289,9 +1359,10 @@ function drawSlotsAndTowers(ctx, state) {
 
   for (const slot of state.slots) {
     const selected = state.selectedSlot === slot.id;
-    blitAt(ctx, slotSprite(selected, !!slot.tower), slot.x, slot.y);
+    const cell = slotHalf(slot) * 2;
+    blitAt(ctx, slotSprite(selected, !!slot.tower), slot.x, slot.y, cell, cell);
     if (!slot.tower) {
-      blitAt(ctx, plusSprite(), slot.x, slot.y, 20, 20, 0, 0.9);
+      blitAt(ctx, plusSprite(), slot.x, slot.y, 18, 18, 0, 0.9);
       continue;
     }
     const tw = slot.tower;
@@ -1478,6 +1549,9 @@ export const TP_SPRITES = {
   blanketSprite,
   sleeperSprite,
   coinSprite,
+  drawEmojiBed,
+  emojiGlyph,
+  slotHalf,
   ghostSprite,
   ghostTierFor,
   impactSprite,

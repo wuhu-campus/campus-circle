@@ -35,14 +35,15 @@ function userRowHtml(u, meId) {
     }
   }
   return `<article class="admin-row${u.disabled ? ' is-disabled' : ''}" data-user-id="${escapeHtml(u.id)}">
-    <div class="admin-row-head">
+    <a class="admin-row-head admin-row-link" href="#/user/${escapeHtml(u.id)}" title="查看 ${escapeHtml(u.nickname)} 的个人主页">
       ${avatarHtml({ id: u.id, nickname: u.nickname, avatar: u.avatar, color: u.color, role: u.role, prefs: null }, 'md')}
       <div class="admin-row-info">
         <div class="admin-row-name">${escapeHtml(u.nickname)}${roleTag(u.role)}${u.disabled ? '<span class="admin-disabled-tag">已停用</span>' : ''}</div>
         <div class="admin-row-meta">${escapeHtml(u.accountLabel || '')}${u.email ? ' · ' + escapeHtml(u.email) : ''}${u.phone ? ' · ' + escapeHtml(u.phone) : ''} · Lv.${u.level || 1} · ${u.postCount || 0} 篇内容</div>
         <div class="admin-row-meta dim">注册 ${u.createdAt ? fmtRelative(u.createdAt) : '—'} · 最近登录 ${u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '从未'}</div>
       </div>
-    </div>
+      <span class="admin-row-go">${icon('next')}<span>主页</span></span>
+    </a>
     ${actions.length ? `<div class="admin-row-actions">${actions.join('')}</div>` : ''}
   </article>`;
 }

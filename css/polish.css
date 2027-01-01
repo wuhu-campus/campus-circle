@@ -290,6 +290,19 @@ img.profile-avatar { background: #e9ebf5; }
 }
 .admin-row.is-disabled { opacity: 0.62; filter: grayscale(0.35); }
 .admin-row-head { display: flex; align-items: center; gap: 10px; }
+/* 整行头可点进个人主页：去掉链接默认样式，hover 给个浅底提示 */
+.admin-row-link {
+  color: inherit; text-decoration: none; border-radius: 10px; padding: 4px 6px; margin: -4px -6px;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+.admin-row-link:hover, .admin-row-link:focus-visible { background: var(--surface-3, rgba(99, 102, 241, 0.08)); outline: none; }
+.admin-row-link:active { transform: scale(0.995); }
+.admin-row-go {
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+  font-size: 11.5px; font-weight: 700; color: var(--text-dim, #7b8195); opacity: 0.75;
+}
+.admin-row-link:hover .admin-row-go { opacity: 1; color: var(--brand, #3b82f6); }
+.admin-row-go svg, .admin-row-go .ic { width: 14px; height: 14px; }
 .admin-row-info { min-width: 0; flex: 1; }
 .admin-row-name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
 .admin-row-meta { font-size: 12px; color: var(--text-dim, #7b8195); margin-top: 2px; }

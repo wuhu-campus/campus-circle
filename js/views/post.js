@@ -7,7 +7,7 @@ import {
 import { api, uploadFile, triggerDownload } from '../api.js';
 import { assetUrl } from '../config.js';
 import { ctx } from '../context.js';
-import { categoryChip, tagsHtml, kindBadgeHtml, emptyState, libraryModeBadgeHtml } from '../components.js';
+import { categoryChip, tagsHtml, kindBadgeHtml, emptyState, libraryModeBadgeHtml, openTipDialog } from '../components.js';
 
 // ============================================================================
 // 发布弹窗：帖子 / 文件库
@@ -613,6 +613,10 @@ export async function renderDetail(ctxArg, id) {
         <a class="detail-act" href="#comments-anchor" id="detail-jump-comments">${icon('comment')}<span id="detail-comment-count">${commentCount}</span><span>评论</span></a>
         <span class="detail-act static">${icon('eye')}<span>${post.views || 0}</span><span>浏览</span></span>
       </div>
+      ${!post.mine ? `<div class="tip-bar" id="tip-bar">
+        <button type="button" class="btn btn-primary btn-sm tip-btn" id="detail-tip">${'✦'}<span>${post.myTip ? `再打赏（已打赏 ${post.myTip}）` : '打赏'}</span></button>
+        <span class="tip-bar-num">累计获打赏 <b>${Number(post.tipTotal) || 0}</b> 积分${Number(post.tipCount) ? ` · ${Number(post.tipCount)} 人次` : ''}</span>
+      </div>` : (Number(post.tipTotal) ? `<div class="tip-bar static"><span class="tip-bar-num">累计获打赏 <b>${Number(post.tipTotal)}</b> 积分 · ${Number(post.tipCount) || 0} 人次</span></div>` : '')}
     </article>
 
     <section class="card comments-card" id="comments-anchor">
@@ -685,6 +689,27 @@ export async function renderDetail(ctxArg, id) {
           } finally {
             favBtn.dataset.busy = '';
           }
+        });
+      }
+
+      const tipBtn = page.querySelector('#detail-tip');
+      if (tipBtn) {
+        tipBtn.addEventListener('click', () => {
+          if (tipBtn.dataset.busy === '1') return;
+          tipBtn.dataset.busy = '1';
+          openTipDialog({
+            post,
+            onDone: () => {
+              tipBtn.dataset.busy = '';
+              ctx.refreshMe();
+              ctx.navigate('#/post/' + post.id);
+            },
+          }).then((overlay) => {
+            if (!overlay) tipBtn.dataset.busy = '';
+            overlay && overlay.addEventListener('click', (e) => {
+              if (e.target === overlay || e.target.closest('[data-close]')) tipBtn.dataset.busy = '';
+            });
+          });
         });
       }
 

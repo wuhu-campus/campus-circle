@@ -594,9 +594,10 @@ export function render() {
         modeBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === state.mode));
         const cfg = findChessDifficulty(state.difficulty);
         const isAi = state.mode === 'ai';
-        if (diffRow) diffRow.hidden = !isAi;
+        // 难度行常显：双人模式下也能先把档位挑好，切到人机立刻生效
+        if (diffRow) diffRow.hidden = false;
         diffBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.diff === state.difficulty));
-        if (diffNoteEl) diffNoteEl.textContent = cfg.note;
+        if (diffNoteEl) diffNoteEl.textContent = isAi ? cfg.note : `${cfg.note}（切到人机模式后生效）`;
         if (modeHintEl) modeHintEl.textContent = isAi ? `你执红棋 · AI 执黑棋 · ${cfg.label}` : '同一设备轮流走棋';
         if (modeNoteEl) {
           modeNoteEl.innerHTML = isAi

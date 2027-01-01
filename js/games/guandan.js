@@ -9,6 +9,7 @@ import {
   canBeatGuandan, generateGuandanCandidates, chooseGuandanMove,
   isBombInfo,
 } from './guandan-engine.js';
+import { aiLevelRowHtml, bindAiLevelRow, readAiLevel, findAiLevel } from './ai-difficulty.js';
 
 const NAMES = ['你', 'AI·阿远（右家）', '搭档 AI·小柚（对家）', 'AI·阿岚（左家）'];
 const SHORT_NAMES = ['你', '阿远', '小柚', '阿岚'];
@@ -40,6 +41,7 @@ export function rulesHtml() {
     <li><b>出牌流程：</b>轮流领出或压牌，也可以选择「不要」；其余在场玩家都不要时，由最后出牌者重新领出。若出完牌的玩家其余人都不要，则其搭档「接风」领出。</li>
     <li><b>升级：</b>头游与搭档包揽前两名（双下）升 3 级，搭档第 3 名升 2 级，搭档末游升 1 级；升级方成为下一局打级方，先升到 A 即赢得整场比赛。</li>
     <li><b>操作：</b>点击手牌选中 / 取消，再点击「出牌」；「提示」会按当前规则自动选出一手牌；「不要」在需要压牌时可用。</li>
+    <li><b>AI 难度：</b>「简单」随手接牌、不讲究配合；「普通」会喂对家、留炸弹防身；「困难」会按对手剩牌算压不压、领出时留手数抢头游。牌桌上方可随时切换，下一手立即生效。</li>
   </ul>`;
 }
 
@@ -62,6 +64,7 @@ function newState() {
     roundResult: null,
     matchWinner: null,
     stats: { rounds: 0, wins: 0, losses: 0 },
+    level: readAiLevel('guandan'),
     aiThinking: false,
   };
 }
@@ -142,10 +145,11 @@ export function render() {
   let timer = null;
   let resizeHandler = null;
   const html = `<div class="games-page gd-page">
-    ${gamesTop('掼蛋', '四人两副牌 · 你与对家搭档 vs 两位 AI', '可玩')}
+    ${gamesTop('掼蛋', '四人两副牌 · 你与对家搭档 vs 两位 AI · 三档难度', '可玩')}
     <div class="gd-layout">
       <section class="card gd-table-card">
         <div class="gd-hud" id="gd-hud"></div>
+        ${aiLevelRowHtml('guandan', { hidden: false })}
         <div class="gd-table">
           <div class="gd-seat gd-seat-top" id="gd-seat-2"></div>
           <div class="gd-seat gd-seat-left" id="gd-seat-3"></div>
@@ -194,6 +198,12 @@ export function render() {
         log: page.querySelector('#gd-log'),
         round: page.querySelector('#gd-round'),
       };
+
+      const diff = bindAiLevelRow(page, 'guandan', (level, cfg) => {
+        state.level = level;
+        render();
+        toast(`AI 难度已切换为「${cfg.label}」：${cfg.note}`, 'info', 2200);
+      });
 
       function clearTimer() {
         if (timer) {
@@ -355,6 +365,7 @@ export function render() {
         clearTimer();
         state.aiThinking = true;
         render();
+        const think = state.level === 'hard' ? 700 : state.level === 'easy' ? 420 : 560;
         timer = setTimeout(() => {
           timer = null;
           state.aiThinking = false;
@@ -374,10 +385,12 @@ export function render() {
             .map((s) => state.hands[s].length);
           const minOpp = Math.min(...oppCounts);
           const danger = minOpp <= 3 || hand.length <= 4 || (last && last.cards.length >= 5);
-          const move = chooseGuandanMove(hand, state.levelRank, last, { isTeammate, danger });
+          const move = chooseGuandanMove(hand, state.levelRank, last, {
+            isTeammate, danger, level: state.level,
+          });
           if (move) playCards(p, move.cards, move.info);
           else passTurn(p);
-        }, 560);
+        }, think);
       }
 
       function onHandClick(e) {
@@ -607,6 +620,7 @@ export function render() {
           ? state.log.map((line) => `<li class="gd-log-item">${escapeHtml(line)}</li>`).join('')
           : '<li class="gd-log-empty">还没有记录，快开始对局吧～</li>';
         el.round.textContent = `第 ${state.round} 局`;
+        diff.sync(state.level);
       }
 
       el.hand.addEventListener('click', onHandClick);

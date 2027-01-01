@@ -8,6 +8,7 @@ const {
   sprite, blit, blitAt, rrPath, grad, rg, label, drawBar,
   slotSprite, plusSprite, gunBaseSprite, gunBarrelSprite, muzzleSprite, slowSprite,
   doorSprite, doorBrokenSprite, bedBaseSprite, blanketSprite, sleeperSprite, coinSprite,
+  drawEmojiBed, emojiGlyph, slotHalf,
   ghostSprite, ghostTierFor, impactSprite,
 } = S;
 
@@ -154,15 +155,17 @@ function drawRoomBody(ctx, state, room) {
     label(ctx, '门破了', geom.doorX, geom.doorY + 26 * sd, '#f87171', 10);
   }
 
-  // 床
+  // 床（emoji 版：🛏️ + 😴）
   const bedMax = bedMaxHp(room.bedLevel);
   const bRatio = Math.max(0, room.bedHp / bedMax);
-  const bTier = bRatio > 0.5 ? 0 : bRatio > 0.25 ? 1 : 2;
-  blitAt(ctx, bedBaseSprite(), geom.bedX, geom.bedY + 2 * sb, 200 * sb, 110 * sb);
-  blitAt(ctx, sleeperSprite(), geom.bedX - 57 * sb, geom.bedY + 3 * sb, 64 * sb, 64 * sb);
-  blitAt(ctx, blanketSprite(bTier), geom.bedX + 32 * sb, geom.bedY + 4 * sb, 112 * sb, 70 * sb);
-  blitAt(ctx, coinSprite(), geom.bedX + 64 * sb, geom.bedY - 28 * sb, 16 * sb, 16 * sb, 0,
-    0.85 + 0.15 * Math.sin(t * 4));
+  drawEmojiBed(ctx, geom.bedX, geom.bedY + 2 * sb, geom.bedW, {
+    time: t,
+    sleeperSize: Math.max(16, geom.bedW * 0.2),
+    coin: true,
+    coinX: geom.bedX + geom.bedW * 0.34,
+    coinY: geom.bedY - 26 * sb,
+    coinSize: Math.max(12, 16 * sb),
+  });
   drawBar(ctx, geom.bedX - 66 * sb, geom.bedY + 62 * sb, 132 * sb, 8 * sb, bRatio, {
     low: bRatio <= 0.25, mid: bRatio <= 0.5,
   });
@@ -206,10 +209,11 @@ function drawSlotsOf(ctx, state, room) {
   const sel = state.selected;
   for (const slot of room.slots) {
     const selected = !!sel && sel.roomId === room.id && sel.slotId === slot.id;
-    blitAt(ctx, slotSprite(selected, !!slot.tower), slot.x, slot.y, 76 * ss, 76 * ss);
+    const cell = slotHalf(slot) * 2;
+    blitAt(ctx, slotSprite(selected, !!slot.tower), slot.x, slot.y, cell, cell);
     const tw = slot.tower;
     if (!tw) {
-      blitAt(ctx, plusSprite(), slot.x, slot.y, 20 * ss, 20 * ss, 0, room.isAI ? 0.35 : 0.9);
+      blitAt(ctx, plusSprite(), slot.x, slot.y, 18 * (cell / 64), 18 * (cell / 64), 0, room.isAI ? 0.35 : 0.9);
       continue;
     }
     if (tw.type === 'gun') {

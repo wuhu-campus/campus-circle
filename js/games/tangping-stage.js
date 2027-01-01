@@ -8,7 +8,7 @@ import {
   TOWER_DEFS, rulesHtml,
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
   towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
-  doorUpgradeCost, bedUpgradeCost, doorRebuildCost, dist,
+  doorUpgradeCost, bedUpgradeCost, doorRebuildCost, dist, slotHalf,
   bedMaxHpFor, bedIncomeFor, bossOf, bedMaxOf, bedIncomeOf, walletBedOf, walletGoldOf, aliveBeds,
 } from './tangping-engine.js';
 import { drawTangpingScene } from './tangping-draw.js';
@@ -16,7 +16,7 @@ import { drawTangpingScene } from './tangping-draw.js';
 export function tangpingLayoutHtml({
   showPause = true,
   showRestart = true,
-  note = '点击地图上的圆形建造位建造或升级建筑，房门和床的升级在下方操作。',
+  note = '点击地图上的方格建造位建造或升级建筑，房门和床的升级在下方操作。',
   hudExtraHtml = '',
   tipHtml = '',
   rulesHtmlText = rulesHtml(),
@@ -148,7 +148,7 @@ export function mountTangpingStage(opts) {
           <button class="btn btn-ghost btn-sm tp-sell" data-tp="sell-tower" type="button"${dis(false)}>🧹 拆卸返还 ${towerSellValue(selected.tower)} 金币</button>
           <button class="btn btn-ghost btn-sm" data-tp="deselect" type="button">取消选中</button>
         </div>`;
-    })() : `<div class="tp-build-info"><b>建造位</b><span>${activeBed ? `当前操作：${activeBed.name}（金币 ${Math.floor(activeBed.gold)}）` : '点击地图上的圆形空位或已有建筑'}</span></div>`;
+    })() : `<div class="tp-build-info"><b>建造位</b><span>${activeBed ? `当前操作：${activeBed.name}（金币 ${Math.floor(activeBed.gold)}）` : '点击地图上的方格空位或已有建筑'}</span></div>`;
 
     const doorMax = doorMaxHp(state.doorLevel);
     const bedLevel = activeBed ? activeBed.level : state.bedLevel;
@@ -370,7 +370,8 @@ export function mountTangpingStage(opts) {
     const y = (e.clientY - rect.top) * (H / rect.height);
     let hit = null;
     for (const slot of state.slots) {
-      if (dist(x, y, slot.x, slot.y) <= 30) { hit = slot; break; }
+      const half = slotHalf(slot);
+      if (Math.abs(x - slot.x) <= half && Math.abs(y - slot.y) <= half) { hit = slot; break; }
     }
     if (hit) {
       const next = state.selectedSlot === hit.id ? null : hit.id;

@@ -3,7 +3,7 @@
 import {
   icon, escapeHtml, avatarHtml, toast, confirmDialog, applyPrefs, clearPrefs, brandMarkHtml,
 } from './ui.js';
-import { api, setToken, clearToken, getToken, clearApiCache } from './api.js';
+import { api, setToken, clearToken, getToken, clearApiCache, seedApiCache } from './api.js';
 import { wsUrl } from './config.js';
 import { hasRealtime, connectUserChannel } from './realtime.js';
 import { state, ctx } from './context.js';
@@ -813,31 +813,55 @@ async function boot() {
     fastShell = true;
   }
 
-  // 认证配置与登录态并行取
-  const cfgTask = api('/api/auth/config', { silent: true, cacheMs: 5 * 60 * 1000, persist: true, retries: 1 }).catch(() => null).then((cfg) => {
-    if (cfg) {
-      state.authConfig = cfg;
-      // 登录页已渲染但当时还没拿到配置（少了密码/邀请码字段）时，补一次渲染
-      if (!state.user && document.body.dataset.route === 'login' && loginFormUntouched()) {
-        renderLoginView();
-      }
+  // 进站一次拿齐：面板配置 + 登录态 + 首屏 feed + 未读会话。
+  // 云端冷启动（1.5–2.5 秒）是每「个」请求都要付一次的固定成本，
+  // 原来打开首页要打 4 个接口（config / me / feed / conversations），
+  // 并行也只是各自各付一次；合并成一个 /api/boot 后整页只付一次冷启动。
+  const bootLimit = entryTarget.startsWith('#/home') ? 20 : 1;
+  const feedPath = '/api/feed?tab=latest&limit=' + bootLimit;
+  const bootData = api('/api/boot?tab=latest&limit=' + bootLimit, { silent: true, retries: 2 })
+    .catch(() => null)
+    .then((b) => {
+      if (!b) return {};
+      // 顺手把 feed / conversations 塞进缓存：首页与聊天角标复用同一份，不再多发请求
+      if (b.feed) seedApiCache(feedPath, b.feed, true);
+      if (b.conversations) seedApiCache('/api/conversations', b.conversations, false);
+      return b;
+    });
+
+  const applyConfig = (cfg) => {
+    if (!cfg) return cfg;
+    state.authConfig = cfg;
+    // 登录页已渲染但当时还没拿到配置（少了密码/邀请码字段）时，补一次渲染
+    if (!state.user && document.body.dataset.route === 'login' && loginFormUntouched()) {
+      renderLoginView();
     }
     return cfg;
-  });
-  let meNetworkError = false;
-  let meStatus = 0;
-  const meTask = api('/api/me', { silent: true, cacheMs: 15000, persist: true, retries: 2 }).catch((err) => {
-    meStatus = (err && err.status) || 0;
-    meNetworkError = !meStatus;
-    return null;
+  };
+
+  const cfgTask = bootData.then((b) => {
+    if (b.config) return applyConfig(b.config);
+    // 聚合接口没给（老服务端或偶发失败）时退回单独取
+    return api('/api/auth/config', { silent: true, cacheMs: 5 * 60 * 1000, persist: true, retries: 1 })
+      .then(applyConfig).catch(() => null);
   });
 
-  // 首屏预热：默认落地页是首页，进站就先把这个聚合请求发出去，
-  // 和 /api/me 并行跑；renderHome 稍后用同一个 URL 请求时会命中 inflight 去重，
-  // 不再多等一个来回（跨境链路上一个来回就是 0.5 秒以上）。
-  if (entryTarget.startsWith('#/home')) {
-    api('/api/feed?tab=latest&limit=20', { silent: true, cacheMs: 60000, persist: true, retries: 2 }).catch(() => {});
-  }
+  let meNetworkError = false;
+  let meStatus = 0;
+  const meTask = bootData.then((b) => {
+    if (b.me && b.me.user) return b.me;
+    // 聚合整体失败：退回单取 /api/me，保留原来的「网络抖动 vs 登录失效」判定
+    if (!b.config) {
+      return api('/api/me', { silent: true, cacheMs: 15000, persist: true, retries: 2 }).catch((err) => {
+        meStatus = (err && err.status) || 0;
+        meNetworkError = !meStatus;
+        return null;
+      });
+    }
+    // 聚合成功但没登录态：拿着 token 却没拿到 = 会话已失效
+    if (getToken()) { meStatus = 401; meNetworkError = false; }
+    return null;
+  });
 
   // 本地还存着 token 却拿不到 /api/me（多半是网络抖动，而不是登录失效）：
   // 后台再补几轮，成功就自动进站，避免用户被莫名其妙踢回登录页。

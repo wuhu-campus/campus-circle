@@ -6,7 +6,7 @@ import {
   W, H, TOTAL_NIGHTS, TOWER_DEFS, rulesHtml,
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
   towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
-  doorUpgradeCost, bedUpgradeCost, doorRebuildCost, bossOf,
+  doorUpgradeCost, bedUpgradeCost, doorRebuildCost, bossOf, slotHalf,
 } from './tangping-rooms-engine.js';
 import { drawMultiScene } from './tangping-draw-rooms.js';
 
@@ -138,7 +138,7 @@ export function mountMultiStage(opts) {
       <span>🪙 ${Math.floor(room.gold)} · 🚪 Lv.${room.doorLevel} · 🛏️ Lv.${room.bedLevel}</span>
       ${room.isAI ? '<em>AI 室友自动防守</em>' : ''}</div>`;
 
-    let slotHtml = '<div class="tp-build-info"><b>建造位</b><span>点自己房间里的圆形空位建造或升级</span></div>';
+    let slotHtml = '<div class="tp-build-info"><b>建造位</b><span>点自己房间地板上的方格建造或升级</span></div>';
     if (slot) {
       if (!slot.tower) {
         const c1 = TOWER_DEFS.gun.cost;
@@ -336,8 +336,8 @@ export function mountMultiStage(opts) {
       const geom = room.geom;
       if (x < geom.left - 4 || x > geom.right + 4 || y > H) continue;
       for (const slot of room.slots) {
-        const d = Math.hypot(x - slot.x, y - slot.y);
-        if (d <= slot.r + 8) {
+        const half = slotHalf(slot);
+        if (Math.abs(x - slot.x) <= half && Math.abs(y - slot.y) <= half) {
           if (room.isAI) {
             setActive(room.id);
             toast('这间房是 AI 室友在守，你管不了他的塔', 'info', 1600);
