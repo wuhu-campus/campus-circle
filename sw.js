@@ -46,7 +46,6 @@ const SHELL = [
   './js/games/party.js',
   './js/games/sanguosha-ornaments.js',
     './js/games/werewolf-flow.js',
-  './js/games/avalon-flow.js',
   './js/games/cards.js',
   './js/games/doudizhu.js',
   './js/games/guandan-engine.js',

@@ -55,3 +55,18 @@ export function difficultyLabel(id) {
 export function difficultyGold(id) {
   return difficultyOf(id).gold || 0;
 }
+
+/**
+ * 按难度缩放一波「猎梦」参数：血量 / 攻击 / 移速跟随难度倍率。
+ * 波次数量、出手间隔、生成节奏保持房间规则算出来的值，换难度不改变建造手感。
+ */
+export function scaleWave(wave, difficulty = 'normal') {
+  const d = difficultyOf(typeof difficulty === 'string' ? difficulty : (difficulty && difficulty.id));
+  const src = wave || {};
+  return {
+    ...src,
+    hp: Math.max(1, Math.round((src.hp || 1) * (d.bossHp || 1))),
+    atk: Number(((src.atk || 0) * (d.bossAtk || 1)).toFixed(2)),
+    speed: Number(((src.speed || 0) * (d.bossSpeed || 1)).toFixed(2)),
+  };
+}
