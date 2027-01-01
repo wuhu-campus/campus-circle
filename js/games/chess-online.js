@@ -6,7 +6,7 @@ import { onlinePageHtml, setupOnlineRoom, seatChipHtml, seatSummaryText } from '
 import { createSeatRoom } from './room.js';
 import {
   RED, BLACK, createInitialBoard, legalMovesFrom, isInCheck, hasAnyLegalMove,
-  moveNotation, chooseChessAiMove, boardHtml, other, sideName, rulesHtml,
+  moveNotation, chooseChessAiMove, boardHtml, boardGridSvg, other, sideName, rulesHtml,
 } from './chess.js';
 
 function makeGame() {
@@ -195,7 +195,7 @@ export function createChessOnline(opts = {}) {
             <span class="xq-move-count">${game ? `第 ${game.moves.length} 步` : ''}</span>
           </div>
           <div class="xq-board-wrap">
-            <div class="xq-board ${!isHost && me < 0 ? 'is-readonly' : ''}" id="xq-online-board" role="grid" aria-label="中国象棋棋盘">${boardHtml(viewState)}</div>
+            <div class="xq-board ${!isHost && me < 0 ? 'is-readonly' : ''}" id="xq-online-board" role="grid" aria-label="中国象棋棋盘">${boardGridSvg()}${boardHtml(viewState)}</div>
             <span class="xq-river-text left" aria-hidden="true">楚河</span>
             <span class="xq-river-text right" aria-hidden="true">汉界</span>
           </div>
