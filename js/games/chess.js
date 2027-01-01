@@ -384,13 +384,13 @@ export function boardGridSvg() {
   // 外框（在棋线外侧再勾一圈，传统棋盘的“双线边”）
   svg.push('<rect x="0.16" y="0.16" width="8.68" height="9.68"/>');
 
-  // 兵/卒与炮位的十字标记
+  // 兵/卒与炮位的十字标记（传统画法：贴着棋子边缘四角的小直角，0.30 起笔、臂长 0.14）
   const marks = [];
   const addMark = (x, y) => {
     const px = pt(x);
     const py = pt(y);
-    const gap = 0.45;
-    const len = 0.1;
+    const gap = 0.3;
+    const len = 0.14;
     for (const sx of [-1, 1]) {
       for (const sy of [-1, 1]) {
         if (x === 0 && sx === -1) continue;
@@ -405,7 +405,7 @@ export function boardGridSvg() {
   for (const x of [1, 7]) { addMark(x, 2); addMark(x, 7); }
   return `<svg class="xq-grid" viewBox="0 0 9 10" preserveAspectRatio="none" aria-hidden="true" fill="none">
       <g stroke="currentColor" stroke-width="0.034" stroke-linecap="square">${svg.join('')}</g>
-      <g stroke="currentColor" stroke-width="0.028" stroke-linecap="square" opacity="0.72">${marks.join('')}</g>
+      <g stroke="currentColor" stroke-width="0.046" stroke-linecap="square" opacity="0.9">${marks.join('')}</g>
     </svg>`;
 }
 
