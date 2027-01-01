@@ -1,0 +1,25 @@
+# Cloudflare Pages 静态响应头
+# 项目为原生 ES Module、无构建步骤；壳资源由 sw.js 管理缓存，HTTP 层只做保守缓存。
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+
+# 入口与 Service Worker / 清单：每次校验，避免发版后吃到旧壳
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+
+# 其余静态资源：一天缓存，SW 后台负责更新
+/*.css
+  Cache-Control: public, max-age=86400
+/*.js
+  Cache-Control: public, max-age=86400
+/*.svg
+  Cache-Control: public, max-age=86400
+/*.png
+  Cache-Control: public, max-age=86400

@@ -1,0 +1,306 @@
+/* ============================================================================
+   视觉精修层（最后加载）
+   - 只做观感打磨：修掉「我的页头像白底白字」「头部文字被头像压住」等实际问题
+   - 首页 hero 数据改成一体式玻璃条、搜索框焦点环、卡片悬浮、空状态层次
+   - 不改任何布局结构的关键尺寸与交互逻辑，随时可整文件移除回滚
+   ========================================================================== */
+
+/* ---------- 1. 基础排版与可访问性 ---------- */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid rgba(var(--primary-rgb), 0.45);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+::selection { background: rgba(var(--primary-rgb), 0.18); }
+
+/* 细滚动条（只作用于竖向内容区，横向胶囊行保持隐藏，视觉更干净） */
+.chat-list-pane, .chat-msg-list, .post-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 150, 180, 0.45) transparent;
+}
+.chat-list-pane::-webkit-scrollbar, .chat-msg-list::-webkit-scrollbar {
+  width: 8px; height: 8px;
+}
+.chat-list-pane::-webkit-scrollbar-thumb, .chat-msg-list::-webkit-scrollbar-thumb {
+  background: rgba(140, 150, 180, 0.35); border-radius: 99px;
+}
+.chat-list-pane::-webkit-scrollbar-thumb:hover, .chat-msg-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 130, 165, 0.55);
+}
+
+/* 卡片：默认阴影更柔，主要信息卡悬浮时轻微抬起 */
+.card { box-shadow: 0 1px 2px rgba(20, 32, 74, 0.05), 0 12px 26px -22px rgba(20, 40, 100, 0.35); }
+.post-card:hover,
+.games-card.is-playable:hover,
+.home-cats-panel:hover { box-shadow: var(--shadow); }
+.post-card:hover { transform: translateY(-1px); }
+
+/* ---------- 2. 首页 hero ---------- */
+/* 数据胶囊：在蓝色 hero 上保持各自半透明块（主题自带配色），只把数字与间距做精细 */
+.home-hero-stats { gap: 7px; }
+.hero-stat {
+  border-radius: 15px;
+  padding: 8px 13px 9px;
+  min-width: 78px;
+  position: relative;
+  overflow: hidden;
+}
+.hero-stat::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 55%);
+  opacity: 0.6;
+}
+.hero-stat b { font-size: 22px; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; }
+.hero-stat span { margin-top: 1px; font-size: 11px; letter-spacing: 0.3px; }
+
+/* 搜索框：聚焦时亮边 + 柔和光晕，按钮更饱满 */
+.home-search { border-radius: 16px; }
+.home-search:focus-within {
+  border-color: rgba(var(--primary-rgb), 0.55);
+  box-shadow: 0 0 0 4px rgba(var(--primary-rgb), 0.1), 0 12px 26px -18px rgba(20, 40, 100, 0.45);
+}
+.home-search .btn-primary { border-radius: 11px; padding: 0 18px; }
+
+/* 热门话题：轻胶囊，hover 上浮 */
+.hot-tag { transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease; }
+.hot-tag:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.96); }
+
+/* 栏目卡 hover 抬高一点，图标区域更柔和 */
+.cat-card, .home-cat-card { transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+.cat-card:hover, .home-cat-card:hover { transform: translateY(-2px); box-shadow: 0 14px 26px -18px rgba(20, 40, 100, 0.4); }
+
+/* 按钮：主按钮加一点立体感，次按钮更克制 */
+.btn-primary {
+  box-shadow: 0 10px 22px -14px rgba(var(--primary-rgb), 0.85);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.04); box-shadow: 0 12px 26px -14px rgba(var(--primary-rgb), 0.9); }
+.btn-primary:active:not(:disabled) { transform: translateY(1px); }
+
+/* ---------- 3. 我的页头部 ---------- */
+/* 头像改成两列网格：头像上浮压住 banner 一角，信息整块落在 banner 下方的白区，
+   操作按钮独占一行，窄屏也不会挤成一团文字压在渐变条上 */
+.profile-card .profile-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0 18px;
+  margin-top: 0;
+  padding-top: 0;
+}
+.profile-card .profile-avatar-wrap { grid-column: 1; grid-row: 1; margin-top: -40px; }
+.profile-card .profile-info { grid-column: 2; grid-row: 1; min-width: 0; padding-top: 14px; }
+.profile-card .profile-actions {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 13px;
+  border-top: 1px dashed var(--border);
+  gap: 8px;
+}
+.profile-name-row { gap: 8px; }
+.profile-name-row h1 { letter-spacing: -0.3px; }
+.profile-name-row .qq-badge { margin-left: auto; }
+.profile-account { font-variant-numeric: tabular-nums; letter-spacing: 0.2px; }
+.profile-bio { margin: 8px 0 10px; }
+
+/* 头像对比度：原先 .profile-avatar 的浅灰底色盖掉了 .av-cN 的渐变，白字落白底 */
+.profile-avatar { border: 4px solid #fff; box-shadow: 0 14px 28px -14px rgba(40, 46, 100, 0.5); }
+.profile-avatar.av-c0 { background: linear-gradient(135deg, #818cf8, #6366f1); }
+.profile-avatar.av-c1 { background: linear-gradient(135deg, #38bdf8, #0ea5e9); }
+.profile-avatar.av-c2 { background: linear-gradient(135deg, #fb7185, #f43f5e); }
+.profile-avatar.av-c3 { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
+.profile-avatar.av-c4 { background: linear-gradient(135deg, #34d399, #10b981); }
+.profile-avatar.av-c5 { background: linear-gradient(135deg, #c084fc, #a855f7); }
+.profile-avatar.av-c6 { background: linear-gradient(135deg, #f472b6, #ec4899); }
+.profile-avatar.av-c7 { background: linear-gradient(135deg, #2dd4bf, #14b8a6); }
+img.profile-avatar { background: #e9ebf5; }
+
+/* 统计条：数字更大、分隔线更清晰，hover 给一点反馈 */
+.profile-stats { gap: 2px; }
+.pstat { position: relative; }
+.profile-stats .pstat + .pstat::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 22%;
+  height: 56%;
+  width: 1px;
+  background: var(--border-soft);
+}
+.pstat b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.pstat:hover { background: rgba(var(--primary-rgb), 0.05); }
+
+/* ---------- 4. 聊天与空状态 ---------- */
+.chat-list-empty { padding: 44px 12px; }
+.chat-list-empty > .ic {
+  width: 44px; height: 44px;
+  padding: 9px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #eef0ff, #f5edff);
+  color: var(--primary);
+  box-sizing: content-box;
+}
+.chat-list-empty p { font-size: 14px; color: var(--text-2); font-weight: 600; }
+.conv-item { transition: background 0.15s ease; }
+
+.empty-state .empty-icon { box-shadow: inset 0 0 0 1px rgba(var(--primary-rgb), 0.08); }
+.empty-state h4 { font-size: 17px; letter-spacing: -0.2px; }
+.empty-state p { color: var(--text-3); }
+.list-end { letter-spacing: 2px; color: var(--text-3); opacity: 0.8; }
+
+/* ---------- 5. 桌游中心 ---------- */
+.games-card.is-playable { transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
+.games-card.is-playable:hover { transform: translateY(-2px); border-color: rgba(var(--primary-rgb), 0.28); }
+.games-hub-hero { box-shadow: 0 22px 44px -30px rgba(20, 60, 160, 0.55); }
+
+/* ---------- 6. 动效降级 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .post-card:hover, .cat-card:hover, .home-cat-card:hover,
+  .games-card.is-playable:hover, .hot-tag:hover { transform: none; }
+}
+
+/* ---------- 7. 窄屏：操作按钮排成整齐的两列 ---------- */
+@media (max-width: 560px) {  .profile-card .profile-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-card .profile-actions .btn { width: 100%; justify-content: center; }
+  .profile-card .profile-actions #me-logout { grid-column: 1 / -1; }
+  .profile-name-row .qq-badge { margin-left: 0; }
+  .home-hero-stats { padding: 4px; }
+  .hero-stat { padding: 6px 8px; }
+  .hero-stat + .hero-stat::before { top: 22%; height: 56%; }
+}
+
+/* ============================================================
+   8. 角色与权限：圈主 / 管理员专属视觉
+   ============================================================ */
+
+/* 角色徽章 */
+.role-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 8px 1px 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; line-height: 1.7;
+  color: #fff; white-space: nowrap; vertical-align: middle;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+}
+.role-badge svg { width: 12px; height: 12px; }
+.role-badge.role-owner {
+  background: linear-gradient(135deg, #f7c948, #f08c00 60%, #d97706);
+  box-shadow: 0 2px 8px -2px rgba(217, 119, 6, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.role-badge.role-admin {
+  background: linear-gradient(135deg, #8b7bff, #6d4aff 60%, #4f46e5);
+  box-shadow: 0 2px 8px -2px rgba(79, 70, 229, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.role-badge-sm { padding: 0 6px; font-size: 10px; }
+.role-badge-lg { padding: 2px 10px 2px 7px; font-size: 12px; }
+.role-plain { font-size: 11px; color: var(--text-dim, #8a90a4); }
+
+/* 头像专属光环：圈主金色、管理员紫色 */
+.avatar-role-owner {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(240, 140, 0, 0.9), 0 6px 18px -6px rgba(240, 140, 0, 0.75);
+}
+.avatar-role-admin {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(109, 74, 255, 0.85), 0 6px 18px -6px rgba(109, 74, 255, 0.6);
+}
+.profile-avatar.avatar-role-owner {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(240, 140, 0, 0.9), 0 10px 26px -10px rgba(240, 140, 0, 0.8);
+  animation: owner-halo 3.6s ease-in-out infinite;
+}
+.profile-avatar.avatar-role-admin {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(109, 74, 255, 0.85), 0 10px 26px -10px rgba(109, 74, 255, 0.7);
+}
+@keyframes owner-halo {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(240, 140, 0, 0)); }
+  50% { filter: drop-shadow(0 0 10px rgba(250, 180, 40, 0.55)); }
+}
+
+/* 圈主 / 管理员主页卡：顶部渐变带做专属染色 */
+.profile-card-owner .profile-banner { background: linear-gradient(120deg, #43310a, #b4740a 45%, #f2b53c); }
+.profile-card-admin .profile-banner { background: linear-gradient(120deg, #241a5c, #4b3bc4 45%, #8b7bff); }
+.profile-card-owner .pb-text,
+.profile-card-admin .pb-text { color: rgba(255, 255, 255, 0.82); }
+
+/* 圈主专属按钮 */
+.btn-owner {
+  background: linear-gradient(135deg, #f7c948, #f08c00);
+  color: #3a2400; border: none; font-weight: 700;
+  box-shadow: 0 8px 18px -10px rgba(240, 140, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.btn-owner:hover { filter: brightness(1.04); }
+
+/* 置顶：多条之间的分隔 + 置顶按钮状态 */
+.pinned-box .pinned-link + .pinned-link { border-top: 1px dashed var(--line, rgba(20, 30, 60, 0.1)); }
+.pin-btn.active { color: #d97706; font-weight: 700; }
+.pin-btn.active svg { fill: rgba(240, 140, 0, 0.18); }
+.detail-top-actions { display: inline-flex; align-items: center; gap: 6px; }
+.detail-top .btn.pinned-on { color: #d97706; border-color: rgba(240, 140, 0, 0.45); background: rgba(250, 190, 60, 0.12); }
+
+/* ---------- 圈主管理页 ---------- */
+.admin-page { display: flex; flex-direction: column; gap: 14px; }
+.admin-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.admin-hero-text h3 { margin: 4px 0 4px; font-size: 17px; }
+.admin-hero-text p { margin: 0; font-size: 13px; color: var(--text-dim, #7b8195); }
+.admin-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-stat {
+  min-width: 74px; padding: 8px 12px; border-radius: 12px; text-align: center;
+  background: rgba(var(--primary-rgb, 99, 102, 241), 0.08);
+}
+.admin-stat b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+.admin-stat span { font-size: 11px; color: var(--text-dim, #7b8195); }
+
+.admin-create h3, .admin-list-head h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 15px; }
+.admin-hint { margin: 0 0 10px; font-size: 12px; color: var(--text-dim, #7b8195); }
+.admin-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.admin-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-dim, #7b8195); }
+.admin-form input:not([type="checkbox"]) {
+  height: 38px; padding: 0 10px; border-radius: 10px; font-size: 14px;
+  border: 1px solid var(--line, rgba(20, 30, 60, 0.12)); background: var(--surface-2, #fff);
+  color: var(--text, #1f2430);
+}
+.admin-form input:focus { outline: none; border-color: rgba(var(--primary-rgb, 99, 102, 241), 0.55); box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 99, 102, 241), 0.14); }
+.admin-form-check { grid-column: 1 / -1; flex-direction: row !important; align-items: center; gap: 6px; }
+.admin-form button { grid-column: 1 / -1; height: 40px; }
+.admin-create-result {
+  margin-top: 10px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.6;
+  padding: 10px 12px; border-radius: 10px; background: rgba(34, 197, 94, 0.1); color: #15803d;
+}
+.admin-create-result code { padding: 1px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.06); font-weight: 700; }
+
+.admin-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-search {
+  display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px;
+  border-radius: 10px; border: 1px solid var(--line, rgba(20, 30, 60, 0.12)); background: var(--surface-2, #fff);
+}
+.admin-search input { border: none; outline: none; background: transparent; font-size: 13px; width: 180px; color: inherit; }
+.admin-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.admin-row {
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, rgba(20, 30, 60, 0.08));
+  background: var(--surface-2, #fff);
+}
+.admin-row.is-disabled { opacity: 0.62; filter: grayscale(0.35); }
+.admin-row-head { display: flex; align-items: center; gap: 10px; }
+.admin-row-info { min-width: 0; flex: 1; }
+.admin-row-name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+.admin-row-meta { font-size: 12px; color: var(--text-dim, #7b8195); margin-top: 2px; }
+.admin-row-meta.dim { opacity: 0.8; font-size: 11.5px; }
+.admin-disabled-tag { font-size: 10px; padding: 0 6px; border-radius: 999px; background: rgba(239, 68, 68, 0.12); color: #dc2626; font-weight: 700; }
+.admin-row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.admin-row-actions .btn { height: 32px; font-size: 12.5px; }
+
+@media (max-width: 720px) {
+  .admin-form { grid-template-columns: 1fr; }
+  .admin-search input { width: 100%; }
+  .admin-search { flex: 1; }
+  .admin-hero { flex-direction: column; align-items: flex-start; }
+}

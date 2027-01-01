@@ -1,0 +1,680 @@
+// 躺平发育规则引擎：1~4 间宿舍房各自守夜（本地同屏 / 人机室友 / 联机房间共用同一套模拟）
+// 每间房有自己的金币、产币、房门、床与建造位；猛鬼按房间分配，谁的床被拆谁就出局。
+import { scaleWave, difficultyGold, difficultyOf } from './tangping-difficulty.js';
+
+export const W = 800;
+export const H = 500;
+export const TOTAL_NIGHTS = 6;
+export const MAX_ROOMS = 4;
+
+// 单房（经典）布局常量
+export const DOOR_X = 400;
+export const DOOR_Y = 288;
+export const BED_X = 400;
+export const BED_Y = 402;
+export const LANE_L = 100;
+export const LANE_R = 700;
+export const JOIN_Y = 250;
+
+export const PLAYER_COLORS = ['#f59e0b', '#38bdf8', '#c084fc', '#34d399'];
+export const PLAYER_NAMES = ['1号', '2号', '3号', '4号'];
+
+export const SLOTS = [
+  { id: 1, x: 165, y: 130 },
+  { id: 2, x: 165, y: 250 },
+  { id: 3, x: 165, y: 365 },
+  { id: 4, x: 635, y: 130 },
+  { id: 5, x: 635, y: 250 },
+  { id: 6, x: 635, y: 365 },
+  { id: 7, x: 300, y: 110 },
+  { id: 8, x: 500, y: 110 },
+];
+
+export const TOWER_DEFS = {
+  gun: {
+    name: '炮台', emoji: '🔫', cost: 50, maxLevel: 5,
+    baseDamage: 13, damageGrow: 1.5, baseRange: 175, rangeGrow: 13,
+    baseRate: 0.58, rateGrow: 0.87,
+  },
+  slow: {
+    name: '减速塔', emoji: '❄️', cost: 60, maxLevel: 5,
+    baseRange: 150, rangeGrow: 11, baseSlow: 0.62, slowGrow: 0.9,
+  },
+};
+
+export function gunDamage(level) {
+  return Math.round(TOWER_DEFS.gun.baseDamage * TOWER_DEFS.gun.damageGrow ** (level - 1));
+}
+export function gunRange(level) {
+  return TOWER_DEFS.gun.baseRange + (level - 1) * TOWER_DEFS.gun.rangeGrow;
+}
+export function gunRate(level) {
+  return TOWER_DEFS.gun.baseRate * TOWER_DEFS.gun.rateGrow ** (level - 1);
+}
+export function slowRange(level) {
+  return TOWER_DEFS.slow.baseRange + (level - 1) * TOWER_DEFS.slow.rangeGrow;
+}
+export function slowFactor(level) {
+  return Math.max(0.28, TOWER_DEFS.slow.baseSlow ** level);
+}
+export function towerUpgradeCost(tower) {
+  return Math.round(40 + tower.level * 35);
+}
+export function doorMaxHp(level) {
+  return 335 + (level - 1) * 250;
+}
+export function bedMaxHp(level) {
+  return 215 + (level - 1) * 170;
+}
+export function bedIncome(level) {
+  return 2.78 + (level - 1) * 1.88;
+}
+export function doorUpgradeCost(level) {
+  return 50 * level;
+}
+export function bedUpgradeCost(level) {
+  return 60 * level;
+}
+// 房门被攻破后可以在准备阶段花金币重新装门（比升级便宜，回复过半血量）
+export function doorRebuildCost(level) {
+  return Math.round(doorUpgradeCost(level) * 0.8);
+}
+
+/**
+ * 每一夜的波次参数。
+ * 单房沿用原来的数量；多房时每间房略少一点，但每间房都按接近单房的强度打，谁都得自己守。
+ */
+export function waveConfig(night, roomCount = 1, difficulty = 'normal') {
+  const count = roomCount > 1
+    ? Math.max(4, Math.round((3 + night * 2) * (1.2 + 0.1 * (roomCount - 2))))
+    : 3 + night * 2;
+  return scaleWave({
+    count,
+    hp: Math.round(45 * 1.32 ** (night - 1) * (1 + 0.55 * Math.max(0, roomCount - 1) * Math.max(0, night - 1) / 5)),
+    speed: 27 + night * 2.2,
+    atk: 4.35 + night * 1.18,
+    interval: 1.05,
+    spawnGap: Math.max(0.5, 1.0 - night * 0.045),
+  }, difficulty);
+}
+
+export function dist(ax, ay, bx, by) {
+  return Math.hypot(ax - bx, ay - by);
+}
+
+/**
+ * 每间房的几何布局。
+ * count=1 时保持原来的「左右两条通道汇合到中间房门」经典布局；
+ * count>1 时按人数把地图竖向切成 count 列，每列一间独立宿舍房。
+ */
+export function roomGeometry(index, count = 1) {
+  const n = Math.max(1, Math.min(MAX_ROOMS, Math.round(count) || 1));
+  if (n === 1) {
+    return {
+      index: 0, count: 1, colW: W, cx: DOOR_X, left: 40, right: W - 40,
+      doorX: DOOR_X, doorY: DOOR_Y, doorW: 92,
+      bedX: BED_X, bedY: BED_Y, bedW: 164,
+      laneX: DOOR_X, laneW: 68, funnel: true, lanes: [LANE_L, LANE_R], joinY: JOIN_Y,
+      slots: SLOTS.map((s) => ({ id: s.id, x: s.x, y: s.y, r: 26 })),
+    };
+  }
+  const colW = W / n;
+  const cx = colW * (index + 0.5);
+  const dx = Math.min(128, Math.max(46, colW * 0.3));
+  const r = colW < 240 ? 21 : 25;
+  const doorY = 292;
+  const bedY = colW > 300 ? 386 : 396;
+  return {
+    index, count: n, colW, cx, left: index * colW + 7, right: (index + 1) * colW - 7,
+    doorX: cx, doorY, doorW: Math.min(132, Math.round(colW * 0.5)),
+    bedX: cx, bedY, bedW: Math.min(190, colW - 56),
+    laneX: cx, laneW: Math.min(288, colW - 56), funnel: false, lanes: [cx], joinY: doorY,
+    slots: [
+      { id: 1, x: cx - dx, y: 148, r },
+      { id: 2, x: cx + dx, y: 148, r },
+      { id: 3, x: cx - dx, y: 232, r },
+      { id: 4, x: cx + dx, y: 232, r },
+    ],
+  };
+}
+
+/**
+ * 开一局。
+ * @param {object} [opts]
+ * @param {Array<{name?:string,color?:string,ai?:boolean}>} [opts.players] 1~4 位室友
+ * @param {string} [opts.mode] local | bots | online
+ */
+export function newState(opts = {}) {
+  const raw = Array.isArray(opts.players) && opts.players.length
+    ? opts.players
+    : [{ name: PLAYER_NAMES[0], ai: false }];
+  const players = raw.slice(0, MAX_ROOMS).map((p, i) => ({
+    name: (p && p.name) || PLAYER_NAMES[i],
+    color: (p && p.color) || PLAYER_COLORS[i % PLAYER_COLORS.length],
+    ai: !!(p && p.ai),
+  }));
+  const count = players.length;
+  const multi = count > 1;
+  const diff = difficultyOf(opts.difficulty).id;
+  const startGold = (multi ? 132 : 106) + difficultyGold(diff);
+  const rooms = players.map((p, i) => {
+    const geom = roomGeometry(i, count);
+    return {
+      id: i,
+      name: p.name,
+      color: p.color,
+      isAI: p.ai,
+      alive: true,
+      gold: startGold,
+      doorLevel: 1,
+      doorHp: doorMaxHp(1),
+      bedLevel: 1,
+      bedHp: bedMaxHp(1),
+      geom,
+      slots: geom.slots.map((s) => ({ id: s.id, x: s.x, y: s.y, r: s.r, tower: null })),
+      spawnLeft: 0,
+      spawnTimer: 0,
+      spawnedThisWave: 0,
+      totalThisWave: 0,
+      killed: 0,
+      totalKills: 0,
+      aiCd: 0.3 + i * 0.25,
+    };
+  });
+  return {
+    mode: opts.mode || 'local',
+    phase: 'prep', // prep | wave | over
+    outcome: null, // win | lose
+    night: 1,
+    difficulty: diff,
+    prep: multi ? 8 : 4,
+    rooms,
+    ghosts: [],
+    beams: [],
+    floatTexts: [],
+    selected: null, // { roomId, slotId }
+    activeRoom: 0,
+    totalKills: 0,
+    time: 0,
+    paused: false,
+    shake: 0,
+  };
+}
+
+export function addFloat(state, text, x, y, color = '#fde047') {
+  if (!state.floatTexts) state.floatTexts = [];
+  state.floatTexts.push({ text, x, y, life: 1.0, color });
+  if (state.floatTexts.length > 48) state.floatTexts.splice(0, state.floatTexts.length - 48);
+}
+
+function startWave(state) {
+  const cfg = waveConfig(state.night, state.rooms.length, state.difficulty);
+  state.phase = 'wave';
+  state.prep = 0;
+  state.ghosts = [];
+  state.beams = [];
+  for (const room of state.rooms) {
+    room.spawnLeft = room.alive ? cfg.count : 0;
+    room.totalThisWave = room.spawnLeft;
+    room.spawnedThisWave = 0;
+    room.spawnTimer = 0.35 + room.id * 0.28;
+    room.killed = 0;
+  }
+}
+
+function endGame(state, outcome, hooks) {
+  if (state.phase === 'over') return;
+  state.phase = 'over';
+  state.outcome = outcome;
+  state.selected = null;
+  if (hooks && typeof hooks.onEnd === 'function') {
+    try { hooks.onEnd(outcome, state); } catch (err) { console.error('[tangping]', err); }
+  }
+}
+
+function destroyRoom(state, room, hooks) {
+  if (!room.alive) return;
+  room.alive = false;
+  room.bedHp = 0;
+  state.ghosts = state.ghosts.filter((g) => g.roomId !== room.id);
+  state.shake = 0.3;
+  addFloat(state, `${room.name}的床被拆了`, room.geom.bedX, room.geom.bedY - 52, '#f87171');
+  if (!state.rooms.some((r) => r.alive)) endGame(state, 'lose', hooks);
+}
+
+function spawnGhost(state, room) {
+  const cfg = waveConfig(state.night, state.rooms.length, state.difficulty);
+  const geom = room.geom;
+  let lane = 'C';
+  let x = geom.laneX;
+  if (geom.funnel) {
+    const left = Math.random() < 0.5;
+    lane = left ? 'L' : 'R';
+    x = (left ? LANE_L : LANE_R) + (Math.random() - 0.5) * 26;
+  } else {
+    x = geom.laneX + (Math.random() - 0.5) * Math.min(56, geom.laneW * 0.62);
+  }
+  state.ghosts.push({
+    roomId: room.id,
+    x,
+    y: -26,
+    lane,
+    hp: cfg.hp,
+    maxHp: cfg.hp,
+    speed: cfg.speed * (0.94 + Math.random() * 0.12),
+    atk: cfg.atk,
+    interval: cfg.interval,
+    atkTimer: 0.4 + Math.random() * 0.3,
+    slowFactor: 1,
+    state: 'lane',
+    wobble: Math.random() * Math.PI * 2,
+    reward: Math.round(6 + state.night * 2),
+    flash: 0,
+  });
+  room.spawnLeft -= 1;
+  room.spawnedThisWave += 1;
+}
+
+function applyDamage(state, ghost, dmg, room) {
+  ghost.hp -= dmg;
+  ghost.flash = 0.12;
+  if (ghost.hp <= 0) {
+    const idx = state.ghosts.indexOf(ghost);
+    if (idx >= 0) state.ghosts.splice(idx, 1);
+    state.totalKills += 1;
+    const owner = room && state.rooms[room.id] ? state.rooms[room.id] : null;
+    if (owner) {
+      owner.killed += 1;
+      owner.totalKills = (owner.totalKills || 0) + 1;
+      owner.gold += ghost.reward;
+    }
+    addFloat(state, `+${ghost.reward}`, ghost.x, ghost.y - 16, '#fde047');
+  }
+}
+
+function updateGhosts(state, dt, hooks) {
+  const slowTowers = [];
+  for (const room of state.rooms) {
+    if (!room.alive) continue;
+    for (const slot of room.slots) {
+      if (slot.tower && slot.tower.type === 'slow') {
+        slowTowers.push({ roomId: room.id, x: slot.x, y: slot.y, level: slot.tower.level });
+      }
+    }
+  }
+  for (let i = state.ghosts.length - 1; i >= 0; i--) {
+    const g = state.ghosts[i];
+    if (!g) continue;
+    const room = state.rooms[g.roomId];
+    if (!room || !room.alive) { state.ghosts.splice(i, 1); continue; }
+    const geom = room.geom;
+    if (g.flash > 0) g.flash -= dt;
+    let factor = 1;
+    for (const t of slowTowers) {
+      if (t.roomId !== g.roomId) continue;
+      if (dist(g.x, g.y, t.x, t.y) <= slowRange(t.level)) {
+        factor = Math.min(factor, slowFactor(t.level));
+      }
+    }
+    g.slowFactor = factor;
+    if (g.state === 'attackDoor' && room.doorHp <= 0) g.state = 'toBed';
+    if (g.state === 'attackBed' && room.bedHp <= 0) {
+      destroyRoom(state, room, hooks);
+      if (state.phase === 'over') return;
+      continue;
+    }
+    if (g.state === 'lane') {
+      g.y += g.speed * factor * dt;
+      if (geom.funnel) {
+        if (g.y >= geom.joinY) {
+          g.y = geom.joinY;
+          g.state = 'toDoorX';
+        }
+      } else if (g.y >= geom.doorY - 26) {
+        g.y = geom.doorY - 26;
+        g.state = room.doorHp > 0 ? 'attackDoor' : 'toBed';
+      }
+    } else if (g.state === 'toDoorX') {
+      const dir = Math.sign(geom.doorX - g.x);
+      if (dir === 0) {
+        g.state = room.doorHp > 0 ? 'toDoor' : 'toBed';
+      } else {
+        g.x += dir * g.speed * factor * dt;
+        if ((dir > 0 && g.x >= geom.doorX) || (dir < 0 && g.x <= geom.doorX)) {
+          g.x = geom.doorX;
+          g.state = room.doorHp > 0 ? 'toDoor' : 'toBed';
+        }
+      }
+    } else if (g.state === 'toDoor') {
+      const stopY = geom.doorY - 20;
+      if (room.doorHp <= 0) {
+        g.state = 'toBed';
+      } else if (g.y < stopY) {
+        g.y += g.speed * factor * dt;
+        if (g.y >= stopY) g.y = stopY;
+      } else {
+        g.y = stopY;
+        g.state = 'attackDoor';
+      }
+    } else if (g.state === 'attackDoor') {
+      if (room.doorHp <= 0) {
+        g.state = 'toBed';
+      } else {
+        g.atkTimer -= dt;
+        if (g.atkTimer <= 0) {
+          g.atkTimer = g.interval;
+          room.doorHp = Math.max(0, room.doorHp - g.atk);
+          state.shake = 0.18;
+          addFloat(state, `-${Math.round(g.atk)}`, geom.doorX + (Math.random() - 0.5) * 40, geom.doorY - 8, '#fca5a5');
+          if (room.doorHp <= 0) {
+            addFloat(state, '房门被攻破！', geom.doorX, geom.doorY - 30, '#f87171');
+          }
+        }
+      }
+    } else if (g.state === 'toBed') {
+      const tx = geom.bedX;
+      const ty = geom.bedY - 30;
+      const move = g.speed * factor * dt;
+      if (Math.abs(tx - g.x) > 2) g.x += Math.sign(tx - g.x) * Math.min(move, Math.abs(tx - g.x));
+      if (Math.abs(ty - g.y) > 2) g.y += Math.sign(ty - g.y) * Math.min(move, Math.abs(ty - g.y));
+      if (dist(g.x, g.y, tx, ty) <= 6) g.state = 'attackBed';
+    } else if (g.state === 'attackBed') {
+      if (room.bedHp <= 0) {
+        destroyRoom(state, room, hooks);
+        if (state.phase === 'over') return;
+        continue;
+      }
+      g.atkTimer -= dt;
+      if (g.atkTimer <= 0) {
+        g.atkTimer = g.interval;
+        room.bedHp = Math.max(0, room.bedHp - g.atk);
+        state.shake = 0.25;
+        addFloat(state, `-${Math.round(g.atk)}`, geom.bedX + (Math.random() - 0.5) * 50, geom.bedY - 20, '#fca5a5');
+        if (room.bedHp <= 0) {
+          destroyRoom(state, room, hooks);
+          if (state.phase === 'over') return;
+          continue;
+        }
+      }
+    }
+  }
+}
+
+function updateTowers(state, dt) {
+  for (const room of state.rooms) {
+    if (!room.alive) continue;
+    for (const slot of room.slots) {
+      const tw = slot.tower;
+      if (!tw || tw.type !== 'gun') continue;
+      tw.cd -= dt;
+      if (tw.cd > 0) continue;
+      const range = gunRange(tw.level);
+      let target = null;
+      let bestDist = Infinity;
+      for (const g of state.ghosts) {
+        if (g.y < -10 || g.roomId !== room.id) continue;
+        const d = dist(slot.x, slot.y, g.x, g.y);
+        if (d <= range) {
+          const threat = (g.state === 'attackBed' ? 0 : g.state === 'attackDoor' ? 100 : 200) + d * 0.1;
+          if (threat < bestDist) {
+            bestDist = threat;
+            target = g;
+          }
+        }
+      }
+      if (target) {
+        tw.cd = gunRate(tw.level);
+        tw.angle = Math.atan2(target.y - slot.y, target.x - slot.x);
+        tw.recoil = 1;
+        state.beams.push({ x1: slot.x, y1: slot.y, x2: target.x, y2: target.y, life: 0.12, max: 0.12 });
+        applyDamage(state, target, gunDamage(tw.level), room);
+      }
+    }
+  }
+  for (const room of state.rooms) {
+    for (const slot of room.slots) {
+      const tw = slot.tower;
+      if (tw && tw.recoil) tw.recoil = Math.max(0, tw.recoil - dt * 6);
+    }
+  }
+}
+
+function updateWave(state, dt, hooks) {
+  if (state.phase === 'prep') {
+    state.prep -= dt;
+    if (state.prep <= 0) startWave(state);
+    return;
+  }
+  if (state.phase !== 'wave') return;
+  const cfg = waveConfig(state.night, state.rooms.length, state.difficulty);
+  for (const room of state.rooms) {
+    if (!room.alive || room.spawnLeft <= 0) continue;
+    room.spawnTimer -= dt;
+    if (room.spawnTimer <= 0) {
+      spawnGhost(state, room);
+      room.spawnTimer = cfg.spawnGap;
+    }
+  }
+  updateGhosts(state, dt, hooks);
+  if (state.phase !== 'wave') return;
+  updateTowers(state, dt);
+
+  const alive = state.rooms.filter((r) => r.alive);
+  if (!alive.length) return;
+  const cleared = alive.every((r) => r.spawnLeft <= 0
+    && !state.ghosts.some((g) => g.roomId === r.id && g.hp > 0));
+  if (!cleared) return;
+
+  const bonus = 25 + state.night * 10;
+  for (const room of alive) {
+    room.gold += bonus;
+    addFloat(state, `+${bonus} 金币`, room.geom.bedX, room.geom.bedY - 64, '#86efac');
+    // 连夜修缮：每守住一夜，房门回复 25% 上限
+    const doorMax = doorMaxHp(room.doorLevel);
+    if (room.doorHp > 0 && room.doorHp < doorMax) {
+      room.doorHp = Math.min(doorMax, room.doorHp + doorMax * 0.25);
+    }
+  }
+  addFloat(state, `第 ${state.night} 夜守住！`, W / 2, 132, '#86efac');
+  if (state.night >= TOTAL_NIGHTS) {
+    endGame(state, 'win', hooks);
+    return;
+  }
+  state.night += 1;
+  state.phase = 'prep';
+  state.prep = 7;
+  state.beams = [];
+}
+
+export function updateTangping(state, dt, hooks = {}) {
+  if (!state || state.phase === 'over') return;
+  dt = Math.min(dt, 0.05);
+  state.time += dt;
+  if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
+  for (const room of state.rooms) {
+    if (!room.alive) continue;
+    room.gold += bedIncome(room.bedLevel) * dt;
+    if (room.isAI && room.aiCd > 0) room.aiCd -= dt;
+  }
+  updateWave(state, dt, hooks);
+  for (let i = state.beams.length - 1; i >= 0; i--) {
+    state.beams[i].life -= dt;
+    if (state.beams[i].life <= 0) state.beams.splice(i, 1);
+  }
+  for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatTexts[i];
+    ft.y -= 22 * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) state.floatTexts.splice(i, 1);
+  }
+}
+
+// ---------- 建造 / 升级动作 ----------
+
+function roomPrefix(state, room) {
+  return state.rooms.length > 1 ? `${room.name}：` : '';
+}
+
+export function applyTangpingAction(state, action) {
+  if (!action || typeof action !== 'object') return { ok: false, message: '无效操作' };
+  if (state.phase === 'over') return { ok: false, message: '本局已结束' };
+  const act = action.type || action.act;
+  const roomId = Number.isInteger(action.roomId) ? action.roomId : 0;
+  const room = state.rooms[roomId];
+  if (!room) return { ok: false, message: '房间不存在' };
+  const pre = roomPrefix(state, room);
+  if (!room.alive) return { ok: false, message: `${room.name}的床已经被拆了` };
+  const slotId = Number(action.slotId);
+  const selected = room.slots.find((s) => s.id === slotId) || null;
+
+  if (act === 'build-gun' || act === 'build-slow') {
+    if (!selected) return { ok: false, message: '请先选择建造位' };
+    if (selected.tower) return { ok: false, message: '该位置已有建筑' };
+    const type = act === 'build-gun' ? 'gun' : 'slow';
+    const def = TOWER_DEFS[type];
+    if (room.gold < def.cost) return { ok: false, message: `${pre}金币不足，${def.name}需要 ${def.cost} 金币` };
+    room.gold -= def.cost;
+    selected.tower = { type, level: 1, cd: 0.15, angle: -Math.PI / 2, recoil: 0 };
+    addFloat(state, `${def.emoji}${def.name} Lv.1`, selected.x, selected.y - 34, '#93c5fd');
+    return { ok: true };
+  }
+  if (act === 'upgrade-tower') {
+    if (!selected || !selected.tower) return { ok: false, message: '这里没有可升级的建筑' };
+    const tw = selected.tower;
+    const def = TOWER_DEFS[tw.type];
+    if (tw.level >= def.maxLevel) return { ok: false, message: '建筑已满级' };
+    const cost = towerUpgradeCost(tw);
+    if (room.gold < cost) return { ok: false, message: `${pre}金币不足，升级需要 ${cost} 金币` };
+    room.gold -= cost;
+    tw.level += 1;
+    addFloat(state, `${def.name} Lv.${tw.level}`, selected.x, selected.y - 34, '#86efac');
+    return { ok: true };
+  }
+  if (act === 'upgrade-door') {
+    if (room.doorLevel >= 8) return { ok: false, message: '房门已满级' };
+    if (room.doorHp <= 0) return { ok: false, message: '房门已被攻破，先重装房门' };
+    const cost = doorUpgradeCost(room.doorLevel);
+    if (room.gold < cost) return { ok: false, message: `${pre}金币不足，升级房门需要 ${cost} 金币` };
+    room.gold -= cost;
+    const oldMax = doorMaxHp(room.doorLevel);
+    room.doorLevel += 1;
+    room.doorHp = Math.min(doorMaxHp(room.doorLevel), room.doorHp + (doorMaxHp(room.doorLevel) - oldMax));
+    addFloat(state, `房门 Lv.${room.doorLevel}`, room.geom.doorX, room.geom.doorY - 24, '#fbbf24');
+    return { ok: true };
+  }
+  if (act === 'rebuild-door') {
+    if (room.doorHp > 0) return { ok: false, message: '房门还在，不需要重装' };
+    const cost = doorRebuildCost(room.doorLevel);
+    if (room.gold < cost) return { ok: false, message: `${pre}金币不足，重装房门需要 ${cost} 金币` };
+    room.gold -= cost;
+    room.doorHp = Math.round(doorMaxHp(room.doorLevel) * 0.55);
+    addFloat(state, `房门重装 · ${room.doorHp}`, room.geom.doorX, room.geom.doorY - 24, '#86efac');
+    return { ok: true };
+  }
+  if (act === 'upgrade-bed') {
+    if (room.bedLevel >= 8) return { ok: false, message: '床已满级' };
+    const cost = bedUpgradeCost(room.bedLevel);
+    if (room.gold < cost) return { ok: false, message: `${pre}金币不足，升级床需要 ${cost} 金币` };
+    room.gold -= cost;
+    const oldMax = bedMaxHp(room.bedLevel);
+    room.bedLevel += 1;
+    room.bedHp = Math.min(bedMaxHp(room.bedLevel), room.bedHp + (bedMaxHp(room.bedLevel) - oldMax));
+    addFloat(state, `床 Lv.${room.bedLevel}`, room.geom.bedX, room.geom.bedY - 52, '#86efac');
+    return { ok: true };
+  }
+  return { ok: false, message: '无效操作' };
+}
+
+// ---------- 人机室友 ----------
+
+function decideRoomAiAction(state, room) {
+  if (!room || !room.alive) return null;
+  const gold = room.gold;
+  const geom = room.geom;
+  const towers = room.slots.filter((s) => s.tower);
+  const guns = towers.filter((s) => s.tower.type === 'gun');
+  const slows = towers.filter((s) => s.tower.type === 'slow');
+  const empty = room.slots.filter((s) => !s.tower);
+  // 新塔优先落在自家门口那一排，先拦住进门的猛鬼
+  const focus = empty.slice().sort((a, b) =>
+    Math.hypot(a.x - geom.doorX, a.y - geom.doorY) - Math.hypot(b.x - geom.doorX, b.y - geom.doorY))[0];
+  const gunCost = TOWER_DEFS.gun.cost;
+  const slowCost = TOWER_DEFS.slow.cost;
+
+  // 门被破了先补门，否则猛鬼直接啃床
+  if (room.doorHp <= 0 && gold >= doorRebuildCost(room.doorLevel)) {
+    return { type: 'rebuild-door', roomId: room.id };
+  }
+  if (guns.length < 2 && focus && gold >= gunCost) {
+    return { type: 'build-gun', roomId: room.id, slotId: focus.id };
+  }
+  if (room.bedLevel < 2 && gold >= bedUpgradeCost(room.bedLevel)) {
+    return { type: 'upgrade-bed', roomId: room.id };
+  }
+  if (guns.length < 3 && focus && gold >= gunCost) {
+    return { type: 'build-gun', roomId: room.id, slotId: focus.id };
+  }
+  if (slows.length < 1 && empty.length && gold >= slowCost) {
+    return { type: 'build-slow', roomId: room.id, slotId: focus.id };
+  }
+  if (room.doorHp > 0 && room.doorLevel < 8 && gold >= doorUpgradeCost(room.doorLevel)
+    && room.doorHp <= doorMaxHp(room.doorLevel) * 0.7) {
+    return { type: 'upgrade-door', roomId: room.id };
+  }
+  if (guns.length < 4 && focus && gold >= gunCost) {
+    return { type: 'build-gun', roomId: room.id, slotId: focus.id };
+  }
+  const gunUp = guns
+    .filter((s) => s.tower.level < TOWER_DEFS.gun.maxLevel && gold >= towerUpgradeCost(s.tower))
+    .sort((a, b) => a.tower.level - b.tower.level);
+  if (gunUp.length) return { type: 'upgrade-tower', roomId: room.id, slotId: gunUp[0].id };
+  if (room.bedLevel < 5 && gold >= bedUpgradeCost(room.bedLevel)) return { type: 'upgrade-bed', roomId: room.id };
+  const slowUp = slows
+    .filter((s) => s.tower.level < TOWER_DEFS.slow.maxLevel && gold >= towerUpgradeCost(s.tower));
+  if (slowUp.length && slowUp[0].tower.level < 3) {
+    return { type: 'upgrade-tower', roomId: room.id, slotId: slowUp[0].id };
+  }
+  if (room.bedLevel < 8 && gold >= bedUpgradeCost(room.bedLevel)) return { type: 'upgrade-bed', roomId: room.id };
+  if (room.doorLevel < 8 && room.doorHp > 0 && gold >= doorUpgradeCost(room.doorLevel)) {
+    return { type: 'upgrade-door', roomId: room.id };
+  }
+  return null;
+}
+
+/** 给指定房间出主意（联机守夜助手与人机室友共用）。 */
+export function decideTangpingAiAction(state, roomId = 0) {
+  if (!state || state.phase === 'over' || state.paused) return null;
+  const room = state.rooms[roomId];
+  if (!room) return null;
+  return decideRoomAiAction(state, room);
+}
+
+/** 驱动所有 AI 室友；每次调用最多执行一个动作，按房间冷却错峰，避免一帧全花完金币。 */
+export function runTangpingAi(state) {
+  if (!state || state.phase === 'over' || state.paused) return null;
+  for (const room of state.rooms) {
+    if (!room.isAI || !room.alive) continue;
+    if (room.aiCd > 0) continue;
+    const action = decideRoomAiAction(state, room);
+    if (!action) {
+      room.aiCd = 0.6;
+      continue;
+    }
+    const res = applyTangpingAction(state, action);
+    room.aiCd = res.ok ? 0.5 + Math.random() * 0.6 : 0.35;
+    if (res.ok) return action;
+  }
+  return null;
+}
+
+export function rulesHtml() {
+  return `<ul class="rules-list">
+    <li><b>目标：</b>守住 6 个夜晚。每位室友各有一间宿舍房，猛鬼从房门外涌进来，先啃房门，门破了就啃床；自己的床被拆就出局，所有人的床都被拆才算失败，撑到第 6 夜结束就胜利。</li>
+    <li><b>躺平产币：</b>每张床都会持续自动吐出金币，产出的金币只归这张床的主人花；升级床能同时提高产币速度和床的血量上限。</li>
+    <li><b>建造：</b>点击自己房间里的圆形建造位，再选「炮台」或「减速塔」。炮台自动攻击射程内最近的猛鬼；减速塔持续拖慢范围内的猛鬼。</li>
+    <li><b>升级：</b>点击已有建筑的建造位可以升级；下方按钮升级房门（提高门的血量）和床。建筑最高 5 级，门和床最高 8 级。</li>
+    <li><b>修缮：</b>每守住一夜，房门自动回复 25% 上限；门被攻破后可以花金币「重装房门」把防线扛回来。</li>
+    <li><b>各自守门：</b>炮台只打自己房间通道里的猛鬼，谁的床被拆谁就出局，剩下的人继续守到第 6 夜。</li>
+    <li><b>玩法：</b>线下同屏由 2~4 个人共用一台设备，各守一间房；人机模式里 AI 室友会自己建塔升级；联机模式由房主控制暂停与重开。</li>
+  </ul>`;
+}
