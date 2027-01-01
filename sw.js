@@ -1,7 +1,8 @@
 ﻿/* 校园圈 Service Worker：仅缓存静态壳资源，API/上传/WebSocket 始终走网络
  *
  * 缓存策略（2027-01 提速改造）：
- *  - 页面导航：网络优先，但最多等 2.5 秒；超时/失败立刻用缓存里的 index.html，
+ *  - 页面导航：本地有同一版本的 HTML 就直接用（回访秒开），同时后台静默更新；
+ *    没有缓存或版本不符（刚发版）才走网络，最多等 2.5 秒，超时立刻用缓存兜底，
  *    避免跨境链路慢时白屏等十几秒。
  *  - JS/CSS/manifest 等代码类：缓存优先 + 后台静默更新（stale-while-revalidate），
  *    上次访问过的模块直接从本地缓存秒出，不再每个文件都排一次网络往返；
@@ -9,7 +10,10 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v60';
+const CACHE = 'campus-circle-v61';
+// 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
+// 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
+const BUILD = '20270101c';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
