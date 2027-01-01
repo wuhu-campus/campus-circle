@@ -14,7 +14,7 @@ export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText =
   const bots = mode === 'bots';
   const note = noteText || (bots
     ? '全场只有一只猎梦在砸房，你是 1 号床，AI 室友会自己建塔升级。点击自己房间的空位建造，别人的房间不能操作。'
-    : '2~4 人共用这台设备：全场只有一只猎梦，它一间房一间房地砸。点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
+    : '2~4 人共用这台设备（同屏真人至多 2 位，其余位由 AI 室友补）：全场只有一只猎梦，它一间房一间房地砸。点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
   return `<div class="tp-layout">
     <section class="card tp-main-card">
       <div class="tp-hud" id="tp-hud">
