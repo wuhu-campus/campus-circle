@@ -9,7 +9,7 @@ import {
   gunDamage, gunRange, gunRate, slowRange, slowFactor,
   towerUpgradeCost, towerSellValue, doorMaxHp, bedMaxHp, bedIncome,
   doorUpgradeCost, bedUpgradeCost, doorRebuildCost, dist,
-  bedMaxHpFor, bedIncomeFor, bossOf,
+  bedMaxHpFor, bedIncomeFor, bossOf, bedMaxOf, bedIncomeOf, walletBedOf, walletGoldOf, aliveBeds,
 } from './tangping-engine.js';
 import { drawTangpingScene } from './tangping-draw.js';
 
@@ -26,10 +26,10 @@ export function tangpingLayoutHtml({
     <section class="card tp-main-card">
       <div class="tp-hud" id="tp-hud">
         <div class="tp-hud-item"><span>轮次</span><b id="tp-night">第 1 轮</b></div>
-        <div class="tp-hud-item tp-hud-gold"><span>金币</span><b id="tp-gold">70</b></div>
+        <div class="tp-hud-item tp-hud-gold"><span id="tp-gold-label">金币</span><b id="tp-gold">70</b></div>
         <div class="tp-hud-item"><span>产币</span><b id="tp-income">+2.2/秒</b></div>
         <div class="tp-hud-item"><span>房门</span><b id="tp-door">260 / 260</b></div>
-        <div class="tp-hud-item"><span>床</span><b id="tp-bed">160 / 160</b></div>
+        <div class="tp-hud-item"><span id="tp-bed-label">床</span><b id="tp-bed">160 / 160</b></div>
         <div class="tp-hud-item"><span>难度</span><b id="tp-diff">普通</b></div>
         ${hudExtraHtml}
         <div class="tp-hud-btns">
@@ -37,6 +37,7 @@ export function tangpingLayoutHtml({
           ${showRestart ? `<button class="btn btn-ghost btn-sm" id="tp-restart" type="button">${icon('refresh')}<span>重开</span></button>` : ''}
         </div>
       </div>
+      <div class="tp-team" id="tp-team" hidden></div>
       <div class="tp-stage">
         <canvas id="tp-canvas" width="1600" height="1000" aria-label="躺平发育游戏画面"></canvas>
         <div class="tp-phase-chip" id="tp-phase-chip"></div>
@@ -52,7 +53,7 @@ export function tangpingLayoutHtml({
         <ul class="tp-tips">
           ${(tips && tips.length ? tips : [
             '全场只有一只猎梦，开局先把 2 座炮台摆在门口两侧，再把床升到 2 级，产币才滚得起来。',
-            '它的血打到三成就掉头爬回去补血，撤退那段路还在挨枪——火力够猛就能在它爬到裂隙前收掉。',
+            '它的血打到 18% 就掉头爬回去补血，撤退那段路还在挨枪——火力够猛就能在它爬到裂隙前收掉。',
             '每把它打退一轮都会给一笔击退奖励，轮次越靠后给得越多，别把金币全砸在门上。',
             '房门掉到七成就补一级；它一旦开始啃床，床血掉得比你补门快得多。',
           ]).map((t) => `<li>${t}</li>`).join('')}
@@ -94,6 +95,9 @@ export function mountTangpingStage(opts) {
     build: root.querySelector('#tp-build'),
     hint: root.querySelector('#tp-hint'),
     hud: root.querySelector('#tp-hud'),
+    team: root.querySelector('#tp-team'),
+    goldLabel: root.querySelector('#tp-gold-label'),
+    bedLabel: root.querySelector('#tp-bed-label'),
   };
   const ctx = canvas ? canvas.getContext('2d') : null;
   if (ctx) ctx.setTransform(2, 0, 0, 2, 0, 0);
@@ -115,14 +119,17 @@ export function mountTangpingStage(opts) {
     const editable = !!canEdit();
     const selected = state.selectedSlot != null ? state.slots.find((s) => s.id === state.selectedSlot) : null;
     const dis = (cond) => (cond || !editable ? ' disabled' : '');
+    // 多床合作：所有按钮都按「当前操作这张床」自己的金币判断
+    const activeBed = state.beds ? walletBedOf(state) : null;
+    const gold = state.beds ? walletGoldOf(state) : state.gold;
     const slotHtml = selected ? (() => {
       if (!selected.tower) {
         const c1 = TOWER_DEFS.gun.cost;
         const c2 = TOWER_DEFS.slow.cost;
         return `<div class="tp-build-info"><b>建造位 ${selected.id}</b><span>选择要建造的建筑</span></div>
           <div class="tp-build-actions">
-            <button class="btn btn-primary btn-sm" data-tp="build-gun" type="button"${dis(state.gold < c1)}>🔫 炮台 · ${c1} 金币</button>
-            <button class="btn btn-ghost btn-sm" data-tp="build-slow" type="button"${dis(state.gold < c2)}>❄️ 减速塔 · ${c2} 金币</button>
+            <button class="btn btn-primary btn-sm" data-tp="build-gun" type="button"${dis(gold < c1)}>🔫 炮台 · ${c1} 金币</button>
+            <button class="btn btn-ghost btn-sm" data-tp="build-slow" type="button"${dis(gold < c2)}>❄️ 减速塔 · ${c2} 金币</button>
             <button class="btn btn-ghost btn-sm" data-tp="deselect" type="button">取消选中</button>
           </div>`;
       }
@@ -135,27 +142,29 @@ export function mountTangpingStage(opts) {
         : `减速 ${Math.round((1 - slowFactor(lv)) * 100)}% · 范围 ${slowRange(lv)}`;
       return `<div class="tp-build-info"><b>${def.emoji} ${def.name} Lv.${lv}</b><span>${stat}</span></div>
         <div class="tp-build-actions">
-          <button class="btn btn-primary btn-sm" data-tp="upgrade-tower" type="button"${dis(maxed || state.gold < cost)}>${maxed ? '已满级' : `升级 · ${cost} 金币`}</button>
+          <button class="btn btn-primary btn-sm" data-tp="upgrade-tower" type="button"${dis(maxed || gold < cost)}>${maxed ? '已满级' : `升级 · ${cost} 金币`}</button>
           <button class="btn btn-ghost btn-sm tp-sell" data-tp="sell-tower" type="button"${dis(false)}>🧹 拆卸返还 ${towerSellValue(selected.tower)} 金币</button>
           <button class="btn btn-ghost btn-sm" data-tp="deselect" type="button">取消选中</button>
         </div>`;
-    })() : '<div class="tp-build-info"><b>建造位</b><span>点击地图上的圆形空位或已有建筑</span></div>';
+    })() : `<div class="tp-build-info"><b>建造位</b><span>${activeBed ? `当前操作：${activeBed.name}（金币 ${Math.floor(activeBed.gold)}）` : '点击地图上的圆形空位或已有建筑'}</span></div>`;
 
     const doorMax = doorMaxHp(state.doorLevel);
-    const bedMax = bedMaxHpFor(state, state.bedLevel);
+    const bedLevel = activeBed ? activeBed.level : state.bedLevel;
     const doorCost = doorUpgradeCost(state.doorLevel);
-    const bedCost = bedUpgradeCost(state.bedLevel);
+    const bedCost = bedUpgradeCost(bedLevel);
     const doorMaxed = state.doorLevel >= 8;
-    const bedMaxed = state.bedLevel >= 8;
+    const bedMaxed = bedLevel >= 8;
     const doorBroken = state.doorHp <= 0;
     const rebuildCost = doorRebuildCost(state.doorLevel);
+    const bedIncomeNext = activeBed ? bedIncomeOf(state, { level: bedLevel + 1 }) : bedIncomeFor(state, state.bedLevel + 1);
+    const bedName = activeBed ? `${activeBed.name} 的床` : state.coop ? '多人床' : '床';
     const doorBtn = doorBroken
-      ? `<button class="btn btn-primary btn-sm" data-tp="rebuild-door" type="button"${dis(state.gold < rebuildCost)}>🚪 重装房门 ${rebuildCost} 金币 <small>回复 ${Math.round(doorMax * 0.55)} 血</small></button>`
-      : `<button class="btn btn-ghost btn-sm" data-tp="upgrade-door" type="button"${dis(doorMaxed || state.gold < doorCost)}>🚪 升级房门 ${doorMaxed ? '已满级' : `${doorCost} 金币`} <small>Lv.${state.doorLevel} · ${doorMax}</small></button>`;
+      ? `<button class="btn btn-primary btn-sm" data-tp="rebuild-door" type="button"${dis(gold < rebuildCost)}>🚪 重装房门 ${rebuildCost} 金币 <small>回复 ${Math.round(doorMax * 0.55)} 血</small></button>`
+      : `<button class="btn btn-ghost btn-sm" data-tp="upgrade-door" type="button"${dis(doorMaxed || gold < doorCost)}>🚪 升级房门 ${doorMaxed ? '已满级' : `${doorCost} 金币`} <small>Lv.${state.doorLevel} · ${doorMax}</small></button>`;
     return `<div class="tp-build-main">${slotHtml}</div>
       <div class="tp-build-side">
         ${doorBtn}
-        <button class="btn btn-ghost btn-sm" data-tp="upgrade-bed" type="button"${dis(bedMaxed || state.gold < bedCost)}>🛏️ 升级${state.coop ? '多人床' : '床'} ${bedMaxed ? '已满级' : `${bedCost} 金币`} <small>Lv.${state.bedLevel} · +${bedIncomeFor(state, state.bedLevel + 1).toFixed(1)}/秒</small></button>
+        <button class="btn btn-ghost btn-sm" data-tp="upgrade-bed" type="button"${dis(bedMaxed || gold < bedCost)}>🛏️ 升级${bedName} ${bedMaxed ? '已满级' : `${bedCost} 金币`} <small>Lv.${bedLevel} · +${bedIncomeNext.toFixed(1)}/秒</small></button>
       </div>`;
   }
 
@@ -163,17 +172,21 @@ export function mountTangpingStage(opts) {
     const sel = state.slots.find((s) => s.id === state.selectedSlot);
     const tw = sel && sel.tower;
     const towerCost = tw ? towerUpgradeCost(tw) : 0;
+    const activeBed = state.beds ? walletBedOf(state) : null;
+    const gold = state.beds ? walletGoldOf(state) : state.gold;
+    const bedLevel = activeBed ? activeBed.level : state.bedLevel;
     const base = [
       state.selectedSlot,
       tw ? `${tw.type}${tw.level}` : 'empty',
-      state.doorLevel, state.bedLevel,
+      state.doorLevel, bedLevel,
+      activeBed ? `${activeBed.id}:${Math.floor(activeBed.gold)}` : '',
       state.doorHp > 0 ? 1 : 0,
-      state.gold >= TOWER_DEFS.gun.cost,
-      state.gold >= TOWER_DEFS.slow.cost,
-      tw ? state.gold >= towerCost : false,
-      state.gold >= doorUpgradeCost(state.doorLevel),
-      state.gold >= doorRebuildCost(state.doorLevel),
-      state.gold >= bedUpgradeCost(state.bedLevel),
+      gold >= TOWER_DEFS.gun.cost,
+      gold >= TOWER_DEFS.slow.cost,
+      tw ? gold >= towerCost : false,
+      gold >= doorUpgradeCost(state.doorLevel),
+      gold >= doorRebuildCost(state.doorLevel),
+      gold >= bedUpgradeCost(bedLevel),
       canEdit() ? 1 : 0,
     ].join('|');
     return base;
@@ -192,14 +205,23 @@ export function mountTangpingStage(opts) {
     lastOverlayKey = key;
     el.overlay.hidden = false;
     const crew = state.coop ? (state.sleepers || []).length : 0;
-    const winTitle = state.coop ? `${crew} 人把猎梦打死了！` : '猎梦被打死了！';
-    const loseTitle = state.coop ? `${crew} 人的床被拆了` : '床被猎梦拆了';
-    const winDesc = state.coop
-      ? `一张多人床挤着 ${crew} 个人，一路撑到第 ${state.night} 轮才把它打死，中途把它打退回血 ${state.pushed} 次。`
-      : `一路撑到第 ${state.night} 轮，终于把猎梦打死，中途把它打退回血 ${state.pushed} 次。`;
-    const loseDesc = state.coop
-      ? `多人床没能撑住，坚持到第 ${state.night} 轮，全场把它打退回血 ${state.pushed} 次。多铺两座炮台、早点升床会更稳。`
-      : `坚持到第 ${state.night} 轮，把它打退回血 ${state.pushed} 次，最后一轮没扛住。`;
+    const bedAlive = state.beds ? aliveBeds(state).length : 0;
+    const winTitle = state.beds
+      ? `${bedAlive}/${state.bedCount} 张床把猎梦打死了！`
+      : state.coop ? `${crew} 人把猎梦打死了！` : '猎梦被打死了！';
+    const loseTitle = state.beds
+      ? `${state.bedCount} 张床全被拆了`
+      : state.coop ? `${crew} 人的床被拆了` : '床被猎梦拆了';
+    const winDesc = state.beds
+      ? `一房 ${state.bedCount} 张床、各管各的金币，一路撑到第 ${state.night} 轮才把它打死，中途把它打退回血 ${state.pushed} 次。`
+      : state.coop
+        ? `一张多人床挤着 ${crew} 个人，一路撑到第 ${state.night} 轮才把它打死，中途把它打退回血 ${state.pushed} 次。`
+        : `一路撑到第 ${state.night} 轮，终于把猎梦打死，中途把它打退回血 ${state.pushed} 次。`;
+    const loseDesc = state.beds
+      ? `最后一张床也没守住，坚持到第 ${state.night} 轮，全场把它打退回血 ${state.pushed} 次。每人先把 2 座炮台铺在门口、轮流升床会更稳。`
+      : state.coop
+        ? `多人床没能撑住，坚持到第 ${state.night} 轮，全场把它打退回血 ${state.pushed} 次。多铺两座炮台、早点升床会更稳。`
+        : `坚持到第 ${state.night} 轮，把它打退回血 ${state.pushed} 次，最后一轮没扛住。`;
     const timeoutBtn = waitHostOverlay
       ? '<p class="tp-overlay-wait">等待房主重新开始…</p>'
       : '<button class="btn btn-primary" id="tp-again" type="button">' + icon('refresh') + '<span>再来一局</span></button>';
@@ -216,13 +238,49 @@ export function mountTangpingStage(opts) {
     });
   }
 
+  function teamHtml() {
+    if (!state.beds) return '';
+    return state.beds.map((bed) => {
+      const cls = ['tp-team-chip'];
+      if (state.activeBed === bed.id) cls.push('active');
+      if (!bed.occupied) cls.push('empty');
+      if (!bed.alive) cls.push('dead');
+      const hp = Math.max(0, Math.ceil(bed.hp));
+      const max = bedMaxOf(state, bed);
+      return `<button type="button" class="${cls.join(' ')}" data-bed="${bed.id}"${bed.occupied && bed.alive ? '' : ' disabled'}>
+        <i style="background:${bed.color}"></i>
+        <b>${bed.name}</b>
+        <span>🪙 ${Math.floor(bed.gold)}</span>
+        <span class="tp-team-hp">🛏️ ${hp}/${max} · Lv.${bed.level}</span>
+      </button>`;
+    }).join('');
+  }
+
   function updateDom() {
     if (!el.night) return;
+    const activeBed = state.beds ? walletBedOf(state) : null;
+    const goldLabel = el.goldLabel;
+    const bedLabel = el.bedLabel;
+    if (goldLabel) goldLabel.textContent = activeBed ? `${activeBed.name} 金币` : '金币';
+    if (bedLabel) bedLabel.textContent = activeBed ? `${activeBed.name} 的床` : '床';
     el.night.textContent = `第 ${state.night} 轮`;
-    el.gold.textContent = String(Math.floor(state.gold));
-    el.income.textContent = `+${bedIncomeFor(state, state.bedLevel).toFixed(1)}/秒`;
+    el.gold.textContent = String(Math.floor(state.beds ? walletGoldOf(state) : state.gold));
+    el.income.textContent = `+${(activeBed ? bedIncomeOf(state, activeBed) : bedIncomeFor(state, state.bedLevel)).toFixed(1)}/秒`;
     el.door.textContent = `${Math.ceil(Math.max(0, state.doorHp))} / ${doorMaxHp(state.doorLevel)}`;
-    el.bed.textContent = `${Math.ceil(Math.max(0, state.bedHp))} / ${bedMaxHpFor(state, state.bedLevel)}`;
+    el.bed.textContent = activeBed
+      ? `${Math.ceil(Math.max(0, activeBed.hp))} / ${bedMaxOf(state, activeBed)}`
+      : `${Math.ceil(Math.max(0, state.bedHp))} / ${bedMaxHpFor(state, state.bedLevel)}`;
+    if (el.team) {
+      const key = state.beds
+        ? state.beds.map((b) => `${b.id}:${b.alive ? 1 : 0}:${b.occupied ? 1 : 0}:${Math.floor(b.gold)}:${Math.ceil(b.hp)}:${b.level}:${state.activeBed === b.id ? 1 : 0}`).join(',')
+        : '';
+      const wantHidden = !state.beds;
+      if (el.team.hidden !== wantHidden || el.team.dataset.key !== key) {
+        el.team.hidden = wantHidden;
+        el.team.dataset.key = key;
+        el.team.innerHTML = teamHtml();
+      }
+    }
     if (el.diff) el.diff.textContent = difficultyLabel(state.difficulty);
     if (el.pause) {
       const pauseLabel = state.paused ? '继续' : '暂停';
@@ -318,7 +376,28 @@ export function mountTangpingStage(opts) {
       else state.selectedSlot = next;
       lastPanelSig = '';
       refresh();
+      return;
     }
+    // 多床合作：点某张床就切到这张床操作
+    if (state.beds) {
+      const bed = state.beds.find((b) => b.occupied && b.alive
+        && Math.abs(x - b.x) <= b.w / 2 + 6 && Math.abs(y - b.y) <= b.h / 2 + 8);
+      if (bed && state.activeBed !== bed.id) {
+        state.activeBed = bed.id;
+        lastPanelSig = '';
+        refresh();
+      }
+    }
+  }
+
+  function onTeamClick(e) {
+    const btn = e.target.closest('button[data-bed]');
+    if (!btn || btn.disabled || !state.beds) return;
+    const id = Number(btn.dataset.bed);
+    if (state.activeBed === id) return;
+    state.activeBed = id;
+    lastPanelSig = '';
+    refresh();
   }
 
   function onBuildClick(e) {
@@ -371,6 +450,7 @@ export function mountTangpingStage(opts) {
   }
 
   if (canvas) canvas.addEventListener('click', onCanvasClick);
+  if (el.team) el.team.addEventListener('click', onTeamClick);
   if (el.build) el.build.addEventListener('click', onBuildClick);
   if (el.pause) el.pause.addEventListener('click', onPauseClick);
   if (el.restart) el.restart.addEventListener('click', onRestartClick);
@@ -408,6 +488,7 @@ export function mountTangpingStage(opts) {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
       if (canvas) canvas.removeEventListener('click', onCanvasClick);
+      if (el.team) el.team.removeEventListener('click', onTeamClick);
       if (el.build) el.build.removeEventListener('click', onBuildClick);
       if (el.pause) el.pause.removeEventListener('click', onPauseClick);
       if (el.restart) el.restart.removeEventListener('click', onRestartClick);

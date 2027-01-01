@@ -111,19 +111,19 @@ export const COOP_BEDS_MAX = 4;
 export function coopBedLayout(count) {
   const n = Math.max(1, Math.min(COOP_BEDS_MAX, Math.round(count) || 1));
   const w = n === 1 ? 208 : n === 2 ? 178 : n === 3 ? 150 : 128;
-  const h = n === 1 ? 100 : n === 2 ? 88 : n === 3 ? 72 : 62;
+  const h = n === 1 ? 88 : n === 2 ? 84 : n === 3 ? 70 : 58;
   const gap = 12;
   const total = n * w + (n - 1) * gap;
   const left = W / 2 - total / 2;
-  return Array.from({ length: n }, (_, i) => ({ x: left + w / 2 + i * (w + gap), y: 458, w, h }));
+  return Array.from({ length: n }, (_, i) => ({ x: left + w / 2 + i * (w + gap), y: 456, w, h }));
 }
 
 // 多床模式的建造位：全部上移到床位上方，避免和床叠在一起
 export function coopSlotLayout() {
   const xs = [150, 300, 500, 650];
-  const ys = [330, 390];
+  const ys = [330, 386];
   const out = [];
-  for (const y of ys) for (const x of xs) out.push({ id: out.length + 1, x, y, r: 24 });
+  for (const y of ys) for (const x of xs) out.push({ id: out.length + 1, x, y, r: 22 });
   return out;
 }
 
@@ -201,8 +201,8 @@ export function dist(ax, ay, bx, by) {
 export function rulesHtml() {
   return `<ul class="rules-list">
     <li><b>唯一的猎梦：</b>一整局只有一只猎梦。它从地图上方左右两条通道下来，先啃房门，门破了就啃床；床的生命归零即失败。不会再涌出一群小猛鬼。</li>
-    <li><b>掉血就跑：</b>猎梦的血被打到 30% 就会掉头爬回上方裂隙回血，回满之后更厚、爪子更疼地再下来一轮——轮次没有上限，不会再「撑过 6 夜」就结束。</li>
-    <li><b>怎么赢：</b>只有把它打死才算赢。它撤退的路上还能继续打，火力够猛就能在它爬到裂隙前把最后三成血打光。</li>
+    <li><b>掉血就跑：</b>猎梦的血被打到 18% 就会掉头爬回上方裂隙回血，回满之后更厚、爪子更疼地再下来一轮——轮次没有上限，不会再「撑过 6 夜」就结束。</li>
+    <li><b>怎么赢：</b>只有把它打死才算赢。它撤退的路上还能继续打，火力够猛就能在它爬到裂隙前把最后两成血打光。</li>
     <li><b>击退奖励：</b>每把它打退一轮，金币池会进一笔「击退奖励」，轮次越靠后给得越多，用来补炮台、升门和升床。</li>
     <li><b>躺平产币：</b>床会持续自动产出金币，升级床可以同时提高产币速度和生命上限。</li>
     <li><b>建造：</b>建造位都在房间地板内侧，门外通道不能建塔（点了会提示）。点击圆形建造位再选「炮台」或「减速塔」：炮台自动攻击射程内的猎梦，减速塔持续降低范围内猎梦的移动速度。</li>
@@ -221,9 +221,15 @@ export function newState(opts = {}) {
     ai: !!(p && p.ai),
   }));
   const crew = Math.max(1, sleepers.length);
-  const coop = !!opts.coop && crew > 1;
+  const coop = !!opts.coop;
+  // 合作 · 一房多床：床位可选（2~4），人不满时剩下的床空着也能开局
+  const bedMode = !!opts.bedMode && coop;
+  const bedCount = Math.max(crew, Math.min(COOP_BEDS_MAX, Math.round(opts.bedCount || crew) || crew));
   const diff = difficultyOf(opts.difficulty).id;
-  const bossScale = bossScaleFor({ crew: coop ? crew : 1, rooms: 1 });
+  const bossScale = bedMode
+    ? bossScaleFor({ crew: 1, rooms: crew })
+    : bossScaleFor({ crew: coop ? crew : 1, rooms: 1 });
+  const perBedGold = 96 + difficultyGold(diff);
   const state = {
     phase: 'prep', // prep | wave | over
     outcome: null, // win | lose
@@ -235,7 +241,7 @@ export function newState(opts = {}) {
     doorHp: doorMaxHp(1),
     bedLevel: 1,
     bedHp: bedMaxHp(1),
-    slots: SLOTS.map((s) => ({ ...s, tower: null })),
+    slots: (bedMode ? coopSlotLayout() : SLOTS.map((s) => ({ ...s }))).map((s) => ({ ...s, tower: null })),
     selectedSlot: null,
     ghosts: [],
     beams: [],
@@ -251,11 +257,36 @@ export function newState(opts = {}) {
     // 合作（多人床）：一张床 N 个人一起躺
     coop,
     sleepers,
-    coopScale: 1 + 0.55 * (crew - 1),
-    incomeScale: 1 + 0.32 * (crew - 1),
+    coopScale: bedMode ? 1 : 1 + 0.55 * (crew - 1),
+    incomeScale: bedMode ? 1 : 1 + 0.32 * (crew - 1),
     bossHpScale: bossScale.hpScale,
     bossAtkScale: bossScale.atkScale,
     aiSeats: [],
+    // 合作 · 一房多床
+    bedMode,
+    bedCount,
+    beds: bedMode
+      ? coopBedLayout(bedCount).map((lay, i) => {
+        const p = sleepers[i] || null;
+        return {
+          id: i,
+          occupied: !!p,
+          owner: p ? i : null,
+          name: p ? p.name : '空床',
+          color: p ? p.color : '#64748b',
+          ai: p ? !!p.ai : false,
+          alive: true,
+          gold: p ? perBedGold : 0,
+          level: 1,
+          hp: bedMaxHp(1),
+          x: lay.x,
+          y: lay.y,
+          w: lay.w,
+          h: lay.h,
+        };
+      })
+      : null,
+    activeBed: bedMode ? Math.max(0, sleepers.findIndex((s) => !s.ai)) : 0,
   };
   state.bedHp = bedMaxHpFor(state, 1);
   if (coop) {
@@ -316,7 +347,7 @@ function endGame(state, outcome, hooks) {
 function startRetreat(state, boss) {
   if (boss.state === 'retreat' || boss.state === 'heal') return;
   const gold = bossPushGold(state.night);
-  state.gold += gold;
+  gainGoldTo(state, null, gold);
   state.pushed += 1;
   boss.state = 'retreat';
   boss.atkTimer = 0;
@@ -376,10 +407,36 @@ function bossHitsDoor(state, boss, dt) {
   if (state.doorHp <= 0) addFloat(state, '房门被攻破！', DOOR_X, DOOR_Y - 30, '#f87171');
 }
 
+// 多床模式：猎梦当前盯着的床；没咬住的就近选一张没被拆的
+function bedTargetOf(state, boss) {
+  if (!state.beds) return null;
+  const held = boss.bedId != null ? state.beds[boss.bedId] : null;
+  if (held && held.alive && held.hp > 0) return held;
+  const cands = aliveBeds(state).filter((b) => b.hp > 0);
+  if (!cands.length) return null;
+  const pick = cands.slice().sort((a, b) => Math.abs(a.x - DOOR_X) - Math.abs(b.x - DOOR_X))[0];
+  boss.bedId = pick.id;
+  return pick;
+}
+
 function bossHitsBed(state, boss, dt, hooks) {
   boss.atkTimer -= dt;
   if (boss.atkTimer > 0) return;
   boss.atkTimer = boss.interval;
+  if (state.beds) {
+    const bed = bedTargetOf(state, boss);
+    if (!bed) { endGame(state, 'lose', hooks); return; }
+    bed.hp = Math.max(0, bed.hp - boss.atk);
+    state.shake = 0.25;
+    addFloat(state, `-${Math.round(boss.atk)}`, bed.x + (Math.random() - 0.5) * 40, bed.y - 20, '#fca5a5');
+    if (bed.hp <= 0) {
+      bed.alive = false;
+      boss.bedId = null;
+      addFloat(state, `${bed.name} 的床被拆了`, bed.x, bed.y - 44, '#f87171');
+      if (!aliveBeds(state).length) endGame(state, 'lose', hooks);
+    }
+    return;
+  }
   state.bedHp = Math.max(0, state.bedHp - boss.atk);
   state.shake = 0.25;
   addFloat(state, `-${Math.round(boss.atk)}`, BED_X + (Math.random() - 0.5) * 50, BED_Y - 20, '#fca5a5');
@@ -435,7 +492,7 @@ function updateBoss(state, dt, hooks) {
   }
 
   if (boss.state === 'attackDoor' && state.doorHp <= 0) boss.state = 'toBed';
-  if (boss.state === 'attackBed' && state.bedHp <= 0) {
+  if (boss.state === 'attackBed' && (!state.beds && state.bedHp <= 0)) {
     endGame(state, 'lose', hooks);
     return;
   }
@@ -472,10 +529,16 @@ function updateBoss(state, dt, hooks) {
   } else if (boss.state === 'attackDoor') {
     bossHitsDoor(state, boss, dt);
   } else if (boss.state === 'toBed') {
-    const ty = BED_Y - 30;
-    if (Math.abs(BED_X - boss.x) > 2) boss.x += Math.sign(BED_X - boss.x) * Math.min(move, Math.abs(BED_X - boss.x));
+    const bed = state.beds ? bedTargetOf(state, boss) : null;
+    if (state.beds && !bed) {
+      if (!aliveBeds(state).length) endGame(state, 'lose', hooks);
+      return;
+    }
+    const tx = bed ? bed.x : BED_X;
+    const ty = (bed ? bed.y : BED_Y) - 30;
+    if (Math.abs(tx - boss.x) > 2) boss.x += Math.sign(tx - boss.x) * Math.min(move, Math.abs(tx - boss.x));
     if (Math.abs(ty - boss.y) > 2) boss.y += Math.sign(ty - boss.y) * Math.min(move, Math.abs(ty - boss.y));
-    if (dist(boss.x, boss.y, BED_X, ty) <= 6) boss.state = 'attackBed';
+    if (dist(boss.x, boss.y, tx, ty) <= 6) boss.state = 'attackBed';
   } else if (boss.state === 'attackBed') {
     bossHitsBed(state, boss, dt, hooks);
   }
@@ -519,7 +582,13 @@ export function updateTangping(state, dt, hooks = {}) {
   dt = Math.min(dt, 0.05);
   state.time += dt;
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
-  state.gold += bedIncomeFor(state, state.bedLevel) * dt;
+  if (state.beds) {
+    for (const bed of state.beds) {
+      if (bed.occupied && bed.alive) bed.gold += bedIncomeOf(state, bed) * dt;
+    }
+  } else {
+    state.gold += bedIncomeFor(state, state.bedLevel) * dt;
+  }
   if (state.coop && state.aiSeats && state.aiSeats.length) {
     for (const seat of state.aiSeats) {
       if (seat.aiCd > 0) seat.aiCd = Math.max(0, seat.aiCd - dt);
@@ -546,6 +615,8 @@ export function applyTangpingAction(state, action) {
   const act = action.type || action.act;
   const slotId = Number(action.slotId);
   const selected = state.slots.find((s) => s.id === slotId) || null;
+  // 多床合作：动作按「谁的床」扣钱；老模式 by=null，还是共用一个钱包
+  const by = state.beds ? (action.bed != null ? Number(action.bed) : state.activeBed) : null;
 
   if (act === 'build-gun' || act === 'build-slow') {
     if (!selected) return { ok: false, message: '请先选择建造位' };
@@ -553,8 +624,8 @@ export function applyTangpingAction(state, action) {
     if (selected.tower) return { ok: false, message: '该位置已有建筑' };
     const type = act === 'build-gun' ? 'gun' : 'slow';
     const def = TOWER_DEFS[type];
-    if (state.gold < def.cost) return { ok: false, message: `金币不足，${def.name}需要 ${def.cost} 金币` };
-    state.gold -= def.cost;
+    if (walletGoldOf(state, by) < def.cost) return { ok: false, message: `金币不足，${def.name}需要 ${def.cost} 金币` };
+    spendGoldFrom(state, by, def.cost);
     selected.tower = {
       type, level: 1, cd: 0.15, angle: -Math.PI / 2, recoil: 0, invested: def.cost,
     };
@@ -567,8 +638,8 @@ export function applyTangpingAction(state, action) {
     const def = TOWER_DEFS[tw.type];
     if (tw.level >= def.maxLevel) return { ok: false, message: '建筑已满级' };
     const cost = towerUpgradeCost(tw);
-    if (state.gold < cost) return { ok: false, message: `金币不足，升级需要 ${cost} 金币` };
-    state.gold -= cost;
+    if (walletGoldOf(state, by) < cost) return { ok: false, message: `金币不足，升级需要 ${cost} 金币` };
+    spendGoldFrom(state, by, cost);
     tw.level += 1;
     tw.invested = (tw.invested || def.cost) + cost;
     addFloat(state, `${def.name} Lv.${tw.level}`, selected.x, selected.y - 34, '#86efac');
@@ -580,7 +651,7 @@ export function applyTangpingAction(state, action) {
     const def = TOWER_DEFS[tw.type];
     const refund = towerSellValue(tw);
     selected.tower = null;
-    state.gold += refund;
+    gainGoldTo(state, by, refund);
     addFloat(state, `拆卸${def.name} 返还 +${refund}`, selected.x, selected.y - 34, '#fbbf24');
     return { ok: true, refund };
   }
@@ -588,8 +659,8 @@ export function applyTangpingAction(state, action) {
     if (state.doorLevel >= 8) return { ok: false, message: '房门已满级' };
     if (state.doorHp <= 0) return { ok: false, message: '房门已被攻破，本局无法修复' };
     const cost = doorUpgradeCost(state.doorLevel);
-    if (state.gold < cost) return { ok: false, message: `金币不足，升级房门需要 ${cost} 金币` };
-    state.gold -= cost;
+    if (walletGoldOf(state, by) < cost) return { ok: false, message: `金币不足，升级房门需要 ${cost} 金币` };
+    spendGoldFrom(state, by, cost);
     const oldMax = doorMaxHp(state.doorLevel);
     state.doorLevel += 1;
     state.doorHp = Math.min(doorMaxHp(state.doorLevel), state.doorHp + (doorMaxHp(state.doorLevel) - oldMax));
@@ -599,17 +670,31 @@ export function applyTangpingAction(state, action) {
   if (act === 'rebuild-door') {
     if (state.doorHp > 0) return { ok: false, message: '房门还在，不需要重装' };
     const cost = doorRebuildCost(state.doorLevel);
-    if (state.gold < cost) return { ok: false, message: `金币不足，重装房门需要 ${cost} 金币` };
-    state.gold -= cost;
+    if (walletGoldOf(state, by) < cost) return { ok: false, message: `金币不足，重装房门需要 ${cost} 金币` };
+    spendGoldFrom(state, by, cost);
     state.doorHp = Math.round(doorMaxHp(state.doorLevel) * 0.55);
     addFloat(state, `房门重装 · ${state.doorHp}`, DOOR_X, DOOR_Y - 26, '#86efac');
     return { ok: true };
   }
   if (act === 'upgrade-bed') {
+    if (state.beds) {
+      const bed = walletBedOf(state, by);
+      if (!bed) return { ok: false, message: '没有可以升级的床' };
+      if (bed.level >= 8) return { ok: false, message: `${bed.name} 的床已满级` };
+      const cost = bedUpgradeCost(bed.level);
+      if (walletGoldOf(state, by) < cost) return { ok: false, message: `金币不足，升级床需要 ${cost} 金币` };
+      spendGoldFrom(state, by, cost);
+      const oldMax = bedMaxOf(state, bed);
+      bed.level += 1;
+      const newMax = bedMaxOf(state, bed);
+      bed.hp = Math.min(newMax, bed.hp + (newMax - oldMax));
+      addFloat(state, `${bed.name} 的床 Lv.${bed.level}`, bed.x, bed.y - 46, '#86efac');
+      return { ok: true };
+    }
     if (state.bedLevel >= 8) return { ok: false, message: '床已满级' };
     const cost = bedUpgradeCost(state.bedLevel);
-    if (state.gold < cost) return { ok: false, message: `金币不足，升级床需要 ${cost} 金币` };
-    state.gold -= cost;
+    if (walletGoldOf(state, by) < cost) return { ok: false, message: `金币不足，升级床需要 ${cost} 金币` };
+    spendGoldFrom(state, by, cost);
     const oldMax = bedMaxHp(state.bedLevel);
     state.bedLevel += 1;
     state.bedHp = Math.min(bedMaxHp(state.bedLevel), state.bedHp + (bedMaxHp(state.bedLevel) - oldMax));
@@ -678,20 +763,34 @@ export function decideTangpingAiAction(state) {
 }
 
 /**
- * 合作（多人床）里的 AI 室友：共用同一个金币池，
- * 每个 AI 座位各自冷却，每次调用最多出一个动作，避免一帧把金币花光。
+ * 合作里的 AI 室友：多床模式每人自己的金币、自己的床，各花各的钱；
+ * 老的单床共享模式仍然共用同一个金币池。每个座位各自冷却，一次只出一个动作。
  */
 export function runTangpingCoopAi(state) {
   if (!state || !state.coop || state.phase === 'over' || state.paused) return null;
   const seats = state.aiSeats || [];
   for (const seat of seats) {
     if (seat.aiCd > 0) continue;
-    const action = decideTangpingAiAction(state);
+    let action = null;
+    let by = null;
+    if (state.beds) {
+      const bed = state.beds[seat.index];
+      if (!bed || !bed.alive || !bed.occupied) { seat.aiCd = 0.8; continue; }
+      by = bed.id;
+      // 用「这张床的钱包 + 这张床的等级」做决策，互不串钱
+      const view = Object.create(state);
+      view.gold = bed.gold;
+      view.bedLevel = bed.level;
+      view.beds = null;
+      action = decideTangpingAiAction(view);
+    } else {
+      action = decideTangpingAiAction(state);
+    }
     if (!action) {
       seat.aiCd = 0.8;
       continue;
     }
-    const res = applyTangpingAction(state, action);
+    const res = applyTangpingAction(state, by == null ? action : { ...action, bed: by });
     seat.aiCd = res.ok ? 0.7 + Math.random() * 0.6 : 0.5;
     if (res.ok) return action;
   }

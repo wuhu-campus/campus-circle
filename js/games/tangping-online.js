@@ -5,7 +5,7 @@ import { rulesDetails } from './common.js';
 import { onlinePageHtml, setupOnlineRoom, seatChipHtml, seatSummaryText } from './online-common.js';
 import { createSeatRoom } from './room.js';
 import {
-  newState, updateTangping, applyTangpingAction, decideTangpingAiAction, rulesHtml,
+  newState, updateTangping, applyTangpingAction, decideTangpingAiAction, runTangpingCoopAi, rulesHtml,
 } from './tangping-engine.js';
 import { tangpingLayoutHtml, mountTangpingStage } from './tangping-stage.js';
 import { DIFFICULTIES, DIFFICULTY_ORDER, difficultyLabel } from './tangping-difficulty.js';
@@ -22,6 +22,9 @@ function snapshotOf(state) {
     doorHp: state.doorHp,
     bedLevel: state.bedLevel,
     bedHp: state.bedHp,
+    bedMode: !!state.bedMode,
+    bedCount: state.bedCount || 0,
+    beds: state.beds ? state.beds.map((b) => ({ ...b })) : null,
     slots: state.slots.map((s) => ({ id: s.id, x: s.x, y: s.y, tower: s.tower ? { ...s.tower } : null })),
     ghosts: state.ghosts.map((g) => ({ ...g })),
     beams: state.beams.map((b) => ({ ...b })),
@@ -59,6 +62,45 @@ export function createTangpingOnline(opts = {}) {
   let difficulty = 'normal';
 
   const state = newState({ difficulty });
+
+  // 联机合作 · 一房多床：每个真人/AI 座位对应一张床、一份自己的金币
+  const BED_COLORS = ['#6366f1', '#0ea5e9', '#f43f5e', '#f59e0b', '#10b981', '#a855f7', '#ec4899', '#14b8a6'];
+
+  function seatSleepers() {
+    const seats = seatRoom ? seatRoom.snapshot() : [];
+    const map = new Map();
+    const sleepers = [];
+    seats.forEach((occ, seat) => {
+      if (!occ || occ.type === 'empty') return;
+      const key = occ.type === 'bot' ? `bot:${seat}` : `uid:${occ.uid}`;
+      map.set(key, sleepers.length);
+      sleepers.push({
+        name: occ.name || (occ.type === 'bot' ? `AI·守夜${seat + 1}号` : `队友${seat + 1}`),
+        color: BED_COLORS[((Number(occ.color) || 0) % 8 + 8) % 8],
+        ai: occ.type === 'bot',
+      });
+    });
+    return { sleepers, map };
+  }
+
+  function freshState() {
+    if (!seatRoom) return newState({ difficulty });
+    const { sleepers } = seatSleepers();
+    if (!sleepers.length) return newState({ difficulty });
+    return newState({
+      coop: true,
+      bedMode: true,
+      bedCount: Math.max(2, sleepers.length),
+      sleepers,
+      difficulty,
+    });
+  }
+
+  function myBed() {
+    if (!room || !room.conn) return -1;
+    const idx = seatSleepers().map.get(`uid:${room.conn.profile.uid}`);
+    return idx == null ? -1 : idx;
+  }
 
   function mySeat() {
     if (!room || !lobby) return -1;
@@ -196,8 +238,8 @@ export function createTangpingOnline(opts = {}) {
           <span class="eyebrow">WAITING ROOM</span>
           <h2>躺平发育房间 · 合作守夜</h2>
           <p>${isHost
-            ? '最多 4 人一起合作守夜：全场只有一只猎梦，它一间房一间房地砸，血量不够会缩回裂隙回血，打到它血空为止。房主运行模拟、选难度并控制暂停 / 重开，所有真人队友都可以建造与升级。'
-            : '你已进入房间，房主开始后即可一起建造炮台、减速塔并升级房门与床。全场只有一只猎梦，难度由房主统一选择。'}</p>
+            ? '最多 4 人一起合作守夜：同一间宿舍摆几张床，每人一张床、各自的金币互不共用，房门和炮台位是大家共用的；猎梦先破门再一张一张地拆床，拆光所有床才算输。房主运行模拟、选难度并控制暂停 / 重开。'
+            : '你已进入房间，房主开始后你就能用自己的金币建造炮台、减速塔并升级房门与自己的床。每人一张床、各自金币，难度由房主统一选择。'}</p>
         </div>
         <div class="online-seat-grid four">${seats}</div>
         <p class="online-seat-summary">${icon('users')}<span>${seatSummaryText(lobby.seats, lobby.seats.length)}</span></p>
@@ -217,8 +259,8 @@ export function createTangpingOnline(opts = {}) {
         showPause: isHost,
         showRestart: isHost,
         note: isHost
-          ? '联机模式（房主）：你负责运行模拟，可暂停 / 重开；所有队友都能建造与升级，空位由 AI 守夜助手自动补位。'
-          : '联机模式：点击建造位建造或升级，和队友一起守夜；暂停与重开由房主控制。',
+          ? '联机模式（房主）：你负责运行模拟，可暂停 / 重开；每人一张床、各自金币，房门与炮台位共用，空位由 AI 守夜助手用自己的钱补位。'
+          : '联机模式：点建造位用你自己那张床的金币建造或升级，切换床看下方名字条；暂停与重开由房主控制。',
       })}
     </div>`;
   }
@@ -252,6 +294,9 @@ export function createTangpingOnline(opts = {}) {
     else if (prevPhase === 'over' && snap.phase === 'prep') state.selectedSlot = null;
     else state.selectedSlot = keepSel;
     if (state.floatTexts == null) state.floatTexts = [];
+    // 多床：客人始终操作「自己那张床」
+    const mine = myBed();
+    if (state.beds && mine >= 0) state.activeBed = mine;
     prevSnapPhase = snap.phase;
     if (stage) stage.refresh();
   }
@@ -274,12 +319,15 @@ export function createTangpingOnline(opts = {}) {
       },
       onAction(action) {
         if (isHost) {
-          const res = applyTangpingAction(state, action);
+          // 房主建房也只花自己那张床的钱
+          const mine = myBed();
+          const res = applyTangpingAction(state, mine >= 0 ? { ...action, bed: mine } : action);
           if (res.ok) broadcastState();
           return res;
         }
         if (mySeat() < 0) return { ok: false, message: '观战中，无法操作' };
-        conn.link.send('action', { action });
+        const bed = myBed();
+        conn.link.send('action', { action: bed >= 0 ? { ...action, bed } : action });
         return { ok: true };
       },
       onPause(nextPaused) {
@@ -289,7 +337,9 @@ export function createTangpingOnline(opts = {}) {
       },
       onRestart() {
         if (!isHost) return;
-        Object.assign(state, newState({ difficulty }));
+        Object.assign(state, freshState());
+        const mine = myBed();
+        if (state.beds && mine >= 0) state.activeBed = mine;
         if (stage) stage.resetUi();
         if (stage) stage.refresh();
         broadcastState();
@@ -297,7 +347,9 @@ export function createTangpingOnline(opts = {}) {
       },
       onAgain() {
         if (!isHost) return;
-        Object.assign(state, newState({ difficulty }));
+        Object.assign(state, freshState());
+        const mine = myBed();
+        if (state.beds && mine >= 0) state.activeBed = mine;
         if (stage) stage.resetUi();
         if (stage) stage.refresh();
         broadcastState();
@@ -314,6 +366,12 @@ export function createTangpingOnline(opts = {}) {
     const hasBot = lobby.seats.some((s) => s.type === 'bot');
     if (!hasBot) return;
     if (state.phase === 'over' || state.paused) return;
+    if (state.beds) {
+      // 多床：AI 守夜助手各花各自床位的金币
+      const done = runTangpingCoopAi(state);
+      if (done) broadcastState();
+      return;
+    }
     const action = decideTangpingAiAction(state);
     if (action) {
       const res = applyTangpingAction(state, action);
@@ -337,7 +395,9 @@ export function createTangpingOnline(opts = {}) {
       toast('还需要至少一名玩家或开启人机助手', 'info', 1800);
       return;
     }
-    Object.assign(state, newState({ difficulty }));
+    Object.assign(state, freshState());
+    const mine = myBed();
+    if (state.beds && mine >= 0) state.activeBed = mine;
     phase = 'playing';
     destroyStage();
     stageMounted = false;
@@ -347,7 +407,7 @@ export function createTangpingOnline(opts = {}) {
     broadcastLobby();
     broadcastState();
     startTimers();
-    toast(`守夜开始！难度「${difficultyLabel(difficulty)}」，把猎梦打死才算赢`, 'success', 2000);
+    toast(`守夜开始！每人一张床、各花各的钱，难度「${difficultyLabel(difficulty)}」`, 'success', 2000);
   }
 
   function backToLobby() {
@@ -355,7 +415,7 @@ export function createTangpingOnline(opts = {}) {
     clearRunTimers();
     destroyStage();
     phase = 'lobby';
-    Object.assign(state, newState({ difficulty }));
+    Object.assign(state, freshState());
     publish();
   }
 
@@ -404,7 +464,8 @@ export function createTangpingOnline(opts = {}) {
           notify(msg.from, '本局已结束，等待房主重新开始');
           return;
         }
-        const res = applyTangpingAction(state, msg.action);
+        const bed = seatSleepers().map.get(`uid:${msg.from}`);
+        const res = applyTangpingAction(state, bed == null ? msg.action : { ...msg.action, bed });
         if (res.ok) broadcastState();
         else if (res.message) notify(msg.from, res.message);
       }
@@ -469,7 +530,7 @@ export function createTangpingOnline(opts = {}) {
     lastLobbySeq = 0;
     lastStateSeq = 0;
     prevSnapPhase = '';
-    Object.assign(state, newState({ difficulty }));
+    Object.assign(state, freshState());
   }
 
   function onConnection(conn) {

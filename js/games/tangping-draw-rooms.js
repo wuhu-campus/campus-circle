@@ -352,6 +352,16 @@ export function drawMultiScene(ctx, state) {
     });
     if (isBoss) {
       label(ctx, `猎梦 Lv.${g.level || state.night}${healing ? ' · 回血中' : ''}`, bx, byp - 11, healing ? '#c4b5fd' : '#e9d5ff', 10);
+      if (healing && by < -14) {
+        const glow0 = ctx.createRadialGradient(bx, 14, 4, bx, 14, 34);
+        glow0.addColorStop(0, 'rgba(167,139,250,0.5)');
+        glow0.addColorStop(1, 'rgba(167,139,250,0)');
+        ctx.fillStyle = glow0;
+        ctx.beginPath();
+        ctx.arc(bx, 14, 34, 0, Math.PI * 2);
+        ctx.fill();
+        label(ctx, `回血 ${Math.round(ratio * 100)}%`, bx, 30, '#c4b5fd', 10);
+      }
     }
   }
 

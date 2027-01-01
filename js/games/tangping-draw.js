@@ -4,7 +4,7 @@
 
 import {
   W, H, DOOR_X, DOOR_Y, BED_X, BED_Y, LANE_L, LANE_R, JOIN_Y,
-  doorMaxHp, bedMaxHp, gunRange, slowRange, bedMaxHpFor, bossStatsFor,
+  doorMaxHp, bedMaxHp, gunRange, slowRange, bedMaxHpFor, bedMaxOf, bossStatsFor,
 } from './tangping-engine.js';
 import { bossTier, BOSS } from './tangping-boss.js';
 
@@ -1154,6 +1154,50 @@ function drawRoom(ctx, state) {
   }
 
   // 床
+  if (state.beds) {
+    // 合作 · 一房多床：每张床自己的等级/血量/主人，拆掉的床只剩残骸
+    const now = state.time || 0;
+    for (const bed of state.beds) {
+      const max = bedMaxOf(state, bed);
+      const ratio = Math.max(0, bed.hp / max);
+      const tier = ratio > 0.5 ? 0 : ratio > 0.25 ? 1 : 2;
+      const w = bed.w;
+      const h = bed.h;
+      const labelY = bed.y + h * 0.5 - 8;
+      if (!bed.alive) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        blitAt(ctx, bedBaseSprite(), bed.x, bed.y, w, h);
+        ctx.restore();
+        label(ctx, `${bed.name} · 出局`, bed.x, labelY, '#f87171', 10);
+        continue;
+      }
+      if (!bed.occupied) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        blitAt(ctx, bedBaseSprite(), bed.x, bed.y, w, h);
+        ctx.restore();
+        label(ctx, '空床 · 待入住', bed.x, labelY, '#94a3b8', 10);
+        continue;
+      }
+      blitAt(ctx, bedBaseSprite(), bed.x, bed.y, w, h);
+      blitAt(ctx, blanketSprite(tier), bed.x + w * 0.14, bed.y + 4, w * 0.56, h * 0.6);
+      const sleeperSize = Math.min(44, w * 0.36);
+      blitAt(ctx, sleeperSprite(), bed.x - w * 0.3, bed.y - sleeperSize * 0.22, sleeperSize, sleeperSize);
+      blitAt(ctx, coinSprite(), bed.x + w * 0.26, bed.y - h * 0.3, 14, 14, 0, 0.85 + 0.15 * Math.sin(now * 4));
+      drawBar(ctx, bed.x - w * 0.38, bed.y - h * 0.5 - 9, w * 0.76, 6, ratio, { low: ratio <= 0.25, mid: ratio <= 0.5 });
+      label(ctx, `${bed.name} · Lv.${bed.level}`, bed.x, labelY, bed.color, 10);
+      if (state.activeBed === bed.id) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56,189,248,0.9)';
+        ctx.lineWidth = 2;
+        rrPath(ctx, bed.x - w * 0.5 - 3, bed.y - h * 0.5 - 3, w + 6, h + 6, 8);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    return;
+  }
   const bedMax = bedMaxHpFor(state, state.bedLevel);
   const bedRatio = Math.max(0, state.bedHp / bedMax);
   const bedTier = bedRatio > 0.5 ? 0 : bedRatio > 0.25 ? 1 : 2;
@@ -1331,6 +1375,17 @@ function drawGhosts(ctx, state) {
       label(ctx, `猎梦 Lv.${g.level || state.night}${healing ? ' · 回血中' : ''}`, bx, byp - 12, healing ? '#c4b5fd' : '#e9d5ff', 11);
       if (ratio <= BOSS.retreatAt + 0.02 && !healing) {
         label(ctx, '要跑了！', bx, byp + 20, '#fca5a5', 11);
+      }
+      // 缩回裂隙里看不见本体时，在顶部给个回血提示
+      if (healing && by < -14) {
+        const glow = ctx.createRadialGradient(bx, 16, 4, bx, 16, 46);
+        glow.addColorStop(0, 'rgba(167,139,250,0.5)');
+        glow.addColorStop(1, 'rgba(167,139,250,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(bx, 16, 46, 0, Math.PI * 2);
+        ctx.fill();
+        label(ctx, `猎梦在裂隙里回血 ${Math.round(ratio * 100)}%`, bx, 30, '#c4b5fd', 12);
       }
     } else {
       drawBar(ctx, bx - 16, by - 60 + bob, 32, 4, ratio, { low: ratio <= 0.25, mid: ratio <= 0.5 });

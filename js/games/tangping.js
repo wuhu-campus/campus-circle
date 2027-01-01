@@ -15,6 +15,7 @@ import {
   applyTangpingAction as applySingleTangpingAction,
   runTangpingCoopAi,
   SLEEPER_COLORS,
+  COOP_BEDS_MAX,
   TOTAL_NIGHTS,
 } from './tangping-engine.js';
 import { tangpingLayoutHtml, mountTangpingStage } from './tangping-stage.js';
@@ -32,10 +33,10 @@ const MODE_TEXT = {
     tag: '竞争',
   },
   coop: {
-    title: '合作 · 多人床',
-    desc: '几个人挤在同一张床上，共用一个金币池、一起铺塔；猎梦只有一只，血量不够就缩回裂隙回血，撑到它被打死才算赢，床被拆就是全员失败。',
-    sub: '合作 · N 人同床',
-    label: '床上挤几个真人',
+    title: '合作 · 一房多床',
+    desc: '同一间宿舍里摆几张床，一人一张、各自金币互不共用；房门和炮台位是大家共用的，猎梦一只，谁有钱谁铺塔，床被拆的人出局，其余人接着守。',
+    sub: '合作 · 一房多床',
+    label: '这一局几个真人玩',
     tag: '合作',
   },
   hunt: {
@@ -92,13 +93,13 @@ function defendersFor(hd, ha) {
   return list.slice(0, MAX_ROOMS);
 }
 
-function coopRulesHtml(crew) {  return `<ul class="rules-list">
-    <li><b>合作 · 多人床：</b>${crew} 个人躺在同一张床上，共用一个金币池——谁点建造都从同一个钱包里花钱，所以别抢着乱建。</li>
-    <li><b>床更厚：</b>每多 1 个人，多人床血量上限 +55%、产币速度 +32%（1 级床 ${crew} 人约 ${Math.round(215 * (1 + 0.55 * (crew - 1)))} 血）。</li>
-    <li><b>只有一只猎梦：</b>不再是一夜涌来一群——全场就一只猎梦，血量掉到 18% 会缩回顶部裂隙回血，回满再换条道更凶地来，轮次没有上限。</li>
-    <li><b>输赢：</b>把猎梦血打空就赢；床被它拆光就全员失败，中间没有「撑到天亮」这种保底。</li>
-    <li><b>操作：</b>所有人都可以点任何建造位；点已有建筑可升级；房门与多人床的升级在下方按钮。</li>
-    <li><b>AI 室友：</b>选了几位 AI，他们就会用自己的冷却节奏自动建塔、升床、补门。</li>
+function coopRulesHtml(crew, beds) {
+  return `<ul class="rules-list">
+    <li><b>合作 · 一房多床：</b>这间宿舍摆了 ${beds} 张床，${crew} 位室友一人一张（空床可以先空着）。每人都有自己的金币，点哪张床就用那张床的钱包，互不串钱。</li>
+    <li><b>共用防线：</b>房门、建造位上的炮台和减速塔是整间房共用的，谁都能建、谁都能升级，花的是「当前操作床位」的钱。点床上的蓝框或下方名字条可以切换正在操作的床。</li>
+    <li><b>床各升各的：</b>每张床单独升级（每级产币更快、血量更厚），床被拆掉就等于那个人出局，其他人继续守。</li>
+    <li><b>只有一只猎梦：</b>它先啃房门，门破了就一张床一张床地啃，轮次没有上限，只有把它血打空才算赢；所有床都被拆才失败。</li>
+    <li><b>AI 室友：</b>AI 各花各的金币自动建塔、升床、补门，不会动你的钱。</li>
   </ul>`;
 }
 
@@ -109,6 +110,7 @@ export function render(opts = {}) {
   let aiCount = entryMode === 'bots' ? 2 : 0;
   let hHd = 0;   // 猎梦模式：同屏真人守床数
   let hAi = 2;   // 猎梦模式：AI 宿舍数
+  let beds = 3;  // 合作模式：这一间房里摆几张床（2~4）
   let stage = null;
   let difficulty = 'normal';
   let state = null;
@@ -127,9 +129,11 @@ export function render(opts = {}) {
     humans = clamp(humans, 1, MAX_ROOMS);
     aiCount = clamp(aiCount, 0, MAX_ROOMS - 1);
     if (humans + aiCount > MAX_ROOMS) aiCount = MAX_ROOMS - humans;
-    // 合作至少要 2 个人同床：人数不够时自动补一位 AI 室友，免得选了合作却只能一个人躺
-    if (playMode === 'coop' && humans + aiCount < 2) {
-      aiCount = Math.min(MAX_ROOMS - humans, 2 - humans);
+    // 合作 · 一房多床：床位可选，人不满就先空着（不用再强制补 AI）
+    beds = clamp(beds, 2, COOP_BEDS_MAX);
+    if (playMode === 'coop') {
+      if (humans > beds) humans = beds;
+      if (humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
     }
     hHd = clamp(hHd, 0, MAX_ROOMS - 1);
     hAi = clamp(hAi, 0, MAX_ROOMS);
@@ -170,9 +174,17 @@ export function render(opts = {}) {
       const active = n === cur ? ' active' : '';
       const dis = hunt
         ? (hHd + n < 1 || hHd + n > MAX_ROOMS ? ' is-off' : '')
-        : (n > MAX_ROOMS - 1 || humans + n > MAX_ROOMS || (playMode === 'coop' && humans + n < 2) ? ' is-off' : '');
+        : (n > MAX_ROOMS - 1 || humans + n > MAX_ROOMS || (playMode === 'coop' && humans + n > beds) ? ' is-off' : '');
       aiBtns.push(`<button class="tp-count-btn${active}${dis}" data-ai="${n}" type="button">
         <b>${n}</b><span>AI</span>
+      </button>`);
+    }
+    const bedBtns = [];
+    for (let n = 2; n <= COOP_BEDS_MAX; n++) {
+      const active = n === beds ? ' active' : '';
+      const dis = n < humans + aiCount ? ' is-off' : '';
+      bedBtns.push(`<button class="tp-count-btn${active}${dis}" data-beds="${n}" type="button">
+        <b>${n}</b><span>张床</span>
       </button>`);
     }
     const defenders = hunt ? defendersFor(hHd, hAi) : [];
@@ -181,9 +193,16 @@ export function render(opts = {}) {
         `<span class="tp-preview-chip tp-chip-hunter"><i style="background:#a78bfa"></i>你 · 猎梦者<em>操控</em></span>`,
         ...defenders.map((p, i) => `<span class="tp-preview-chip"><i style="background:${p.color}"></i>${escapeHtml(p.name)}${p.ai ? '<em>AI</em>' : ''}<em class="tp-chip-room">${i + 1} 号房</em></span>`),
       ].join('')
-      : playersFor(playMode === 'coop' ? 'coop' : 'versus', humans, aiCount)
-        .map((p, i) => `<span class="tp-preview-chip"><i style="background:${p.color}"></i>${escapeHtml(p.name)}${p.ai ? '<em>AI</em>' : ''}${playMode === 'coop' ? '<em class="tp-chip-bed">同床</em>' : `<em class="tp-chip-room">${i + 1} 号房</em>`}</span>`)
-        .join('');
+      : (() => {
+        const list = playersFor(playMode === 'coop' ? 'coop' : 'versus', humans, aiCount);
+        const chips = list.map((p, i) => `<span class="tp-preview-chip"><i style="background:${p.color}"></i>${escapeHtml(p.name)}${p.ai ? '<em>AI</em>' : ''}${playMode === 'coop' ? `<em class="tp-chip-bed">${i + 1} 号床</em>` : `<em class="tp-chip-room">${i + 1} 号房</em>`}</span>`);
+        if (playMode === 'coop') {
+          for (let i = list.length; i < beds; i++) {
+            chips.push(`<span class="tp-preview-chip tp-chip-empty"><i style="background:#475569"></i>空床<em class="tp-chip-bed">${i + 1} 号床</em></span>`);
+          }
+        }
+        return chips.join('');
+      })();
     const coop = playMode === 'coop';
     const tips = hunt
       ? [
@@ -194,14 +213,15 @@ export function render(opts = {}) {
       ]
       : coop
         ? [
-          `多人床 ${totalSeat()} 人：血量上限 ${Math.round(215 * (1 + 0.55 * (totalSeat() - 1)))}，产币 +${(2.78 * (1 + 0.32 * (totalSeat() - 1))).toFixed(1)}/秒，开局 ${132 + 18 * (totalSeat() - 1)} 金币。`,
-          '金币是共享的：先一起把两座炮台铺在门口，再一起升床，别各建各的。',
-          '全场只有一只猎梦，轮次没有上限：塔铺满 4~5 座、追着它打，别给它缩回去回血的时间。',
+          `一房 ${beds} 张床、${totalSeat()} 位室友${beds > totalSeat() ? `（还有 ${beds - totalSeat()} 张空床，可以空着开局）` : ''}：每人开局 ${96} 金币，各自花在自己那张床的建造和升级上。`,
+          '金币不再共享：谁想建塔就切到自己的床，AI 也只花自己的钱，不会动你的钱包。',
+          '房门、炮台位是共用的；猎梦先啃门，门破了就一张床一张床地拆，被拆的人出局、其他人接着守。',
         ]
         : (humans === 1 && aiCount === 0
           ? [
-            '单人挑战：你一个人守一间宿舍房，开局 106 金币，先把两座炮台铺在门口走廊。',
+            '单人挑战：你一个人守一间宿舍房，开局 106 金币，先把两座炮台铺在门内侧的建造位（门外走廊不能建塔）。',
             '单人局没有队友帮忙，金币优先给炮台，床升到 2 级再考虑补减速塔。',
+            '塔建错了可以点它再选「拆卸」，返还 60% 投入的金币，换个位置重摆。',
             '全场只有一只猎梦，轮次无尽：把它血量打空才算通关，中途它掉到 18% 会回去回血。',
           ]
           : [
@@ -210,10 +230,10 @@ export function render(opts = {}) {
             '点一下自己那一列的空位就能建造，点「X号房」可切换正在看的房间。',
           ]);
     tips.push(`难度「${difficultyLabel(difficulty)}」：${DIFFICULTIES[difficulty].desc}`);
-    const headTag = hunt ? '猎梦者视角' : (coop ? '多人床' : '各守一间房');
+    const headTag = hunt ? '猎梦者视角' : (coop ? `${beds} 张床` : '各守一间房');
     const startLabel = hunt ? '放出猎梦者' : (coop ? '一起躺平' : '开始守夜');
     return `<div class="games-page tp-page">
-      ${gamesTop(`躺平发育 · ${txt.tag}`, `${txt.tag} · ${hunt ? `${huntRooms()} 间宿舍` : headTag}`, '可玩')}
+      ${gamesTop(`躺平发育 · ${txt.tag}`, `${txt.tag} · ${hunt ? `${huntRooms()} 间宿舍` : (coop ? `${totalSeat()} 人 / ${beds} 张床` : headTag)}`, '可玩')}
       <section class="card tp-setup">
         <div class="tp-setup-head">
           <span class="eyebrow">SAME SCREEN SETUP</span>
@@ -227,7 +247,7 @@ export function render(opts = {}) {
               <b>⚔️ 竞争</b><span>每人一间房 · 谁的床被拆谁出局</span>
             </button>
             <button class="tp-mode-btn${coop ? ' active' : ''}" data-playmode="coop" type="button">
-              <b>🤝 合作（多人床）</b><span>N 人挤一张大床 · 共享金币一起守</span>
+              <b>🤝 合作（一房多床）</b><span>每人一张床 · 各自金币一起守</span>
             </button>
             <button class="tp-mode-btn tp-mode-hunt${hunt ? ' active' : ''}" data-playmode="hunt" type="button">
               <b>🩸 猎梦</b><span>你来当猎梦者 · 反向塔防拆床</span>
@@ -242,6 +262,10 @@ export function render(opts = {}) {
           <span class="tp-setup-label">${hunt ? 'AI 宿舍' : 'AI 室友'}</span>
           <div class="tp-count-row">${aiBtns.join('')}</div>
         </div>
+        ${coop ? `<div class="tp-setup-count tp-setup-beds">
+          <span class="tp-setup-label">每房床数</span>
+          <div class="tp-count-row">${bedBtns.join('')}</div>
+        </div>` : ''}
         <div class="tp-setup-count tp-setup-diff">
           <span class="tp-setup-label">难度</span>
           <div class="tp-diff-row">
@@ -275,6 +299,7 @@ export function render(opts = {}) {
     });
     rootEl.querySelectorAll('[data-humans]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (btn.classList.contains('is-off')) return;
         if (playMode === 'hunt') {
           hHd = clamp(btn.dataset.humans, 0, MAX_ROOMS - 1);
           if (hHd + hAi < 1) hAi = 1;
@@ -282,6 +307,7 @@ export function render(opts = {}) {
         } else {
           humans = clamp(btn.dataset.humans, 1, MAX_ROOMS);
           if (humans + aiCount > MAX_ROOMS) aiCount = MAX_ROOMS - humans;
+          if (playMode === 'coop' && humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
         }
         rootEl.innerHTML = setupHtml();
         bindSetup();
@@ -289,6 +315,7 @@ export function render(opts = {}) {
     });
     rootEl.querySelectorAll('[data-ai]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (btn.classList.contains('is-off')) return;
         if (playMode === 'hunt') {
           hAi = clamp(btn.dataset.ai, 0, MAX_ROOMS);
           if (hHd + hAi < 1) hAi = 1;
@@ -296,8 +323,16 @@ export function render(opts = {}) {
         } else {
           aiCount = clamp(btn.dataset.ai, 0, MAX_ROOMS - 1);
           if (humans + aiCount > MAX_ROOMS) humans = MAX_ROOMS - aiCount;
-          if (playMode === 'coop' && humans + aiCount < 2) humans = Math.min(MAX_ROOMS, 2 - aiCount);
+          if (playMode === 'coop' && humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
         }
+        rootEl.innerHTML = setupHtml();
+        bindSetup();
+      });
+    });
+    rootEl.querySelectorAll('[data-beds]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.classList.contains('is-off')) return;
+        beds = clamp(btn.dataset.beds, 2, COOP_BEDS_MAX);
         rootEl.innerHTML = setupHtml();
         bindSetup();
       });
@@ -338,32 +373,26 @@ export function render(opts = {}) {
     top.appendChild(btn);
   }
 
-  function sleeperChipsHtml(sleepers) {
-    return `<div class="tp-sleeper-bar">${sleepers.map((p) => `<span class="tp-sleeper-chip"><i style="background:${p.color}"></i>${escapeHtml(p.name)}${p.ai ? '<em>AI</em>' : ''}</span>`).join('')}</div>`;
-  }
-
-  // 合作（多人床）：单房舞台 + 共享金币
+  // 合作（一房多床）：单房舞台，每人一张床、各自金币
   function startCoop(players) {
     const crew = players.length;
-    state = newSingleState({ coop: true, sleepers: players, difficulty });
+    const bedCount = Math.max(crew, beds);
+    state = newSingleState({ coop: true, bedMode: true, bedCount, sleepers: players, difficulty });
+    const emptyBeds = bedCount - crew;
     rootEl.innerHTML = `<div class="games-page tp-page">
-      ${gamesTop('躺平发育 · 合作多人床', `合作 · ${crew} 人同床 · ${difficultyLabel(difficulty)}`, '可玩')}
+      ${gamesTop('躺平发育 · 合作一房多床', `合作 · ${crew} 人 / ${bedCount} 张床 · ${difficultyLabel(difficulty)}`, '可玩')}
       ${tangpingLayoutHtml({
-        note: `${crew} 个人挤一张多人床、共用一个金币池：全场只有一只猎梦，把它血打空就赢，床被拆就全员失败。`,
-        hudExtraHtml: `<div class="tp-hud-item"><span>同床</span><b>${crew} 人</b></div>`,
-        rulesHtmlText: coopRulesHtml(crew),
+        note: `一房 ${bedCount} 张床${emptyBeds ? `（${emptyBeds} 张空着）` : ''}，每人自己的金币：切到哪张床就花哪张床的钱。房门和炮台位共用，所有床都被拆才算输。`,
+        hudExtraHtml: `<div class="tp-hud-item"><span>床位</span><b id="tp-bedcount">${crew} / ${bedCount}</b></div>`,
+        rulesHtmlText: coopRulesHtml(crew, bedCount),
         tips: [
-          '金币是共享的，谁点建造都花同一个钱包：先一起铺两座炮台，再一起升床。',
-          '多人床血量上限比单人高很多，但猎梦每次回血都会变得更凶，拖不得。',
-          '它掉到 18% 血会缩回顶部裂隙——全力输出那几秒，别让它回满。',
+          `每个人开局 ${96} 金币，各花各的：AI 只花自己的钱，不会动你的钱包。`,
+          '点床上的蓝框或下方名字条切换「当前操作的床」，金币、产币、床位血量都跟着这张床走。',
+          '房门和炮台位共用，钱不够可以等人先铺；床被拆掉只是那个人出局，其他人继续守。',
         ],
       })}
     </div>`;
-    const stageEl = rootEl.querySelector('.tp-stage');
-    if (stageEl && !rootEl.querySelector('.tp-sleeper-bar')) {
-      stageEl.insertAdjacentHTML('beforebegin', sleeperChipsHtml(state.sleepers));
-    }
-    changeConfigButton('换“玩法/人数”');
+    changeConfigButton('换“玩法/人数/床数”');
     stage = mountTangpingStage({
       root: rootEl,
       state,
@@ -389,9 +418,9 @@ export function render(opts = {}) {
       },
       onOutcome(outcome) {
         if (outcome === 'win') {
-          toast(`${crew} 人把猎梦打死了！`, 'success', 3000);
+          toast('猎梦被打死了，宿舍守住了！', 'success', 3000);
         } else {
-          toast('多人床被拆了……下次多铺两座炮台', 'error', 3000);
+          toast('所有床都被拆了……下次各自先把炮台铺起来', 'error', 3000);
         }
       },
     });
@@ -497,7 +526,7 @@ export function render(opts = {}) {
       return;
     }
     const players = playersFor(playMode, humans, aiCount);
-    if (playMode === 'coop' && players.length > 1) startCoop(players);
+    if (playMode === 'coop') startCoop(players);
     else startVersus(players);
   }
 
