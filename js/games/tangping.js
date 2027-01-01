@@ -132,6 +132,9 @@ export function render(opts = {}) {
     // 合作 · 一房多床：床位可选，人不满就先空着（不用再强制补 AI）
     beds = clamp(beds, 2, COOP_BEDS_MAX);
     if (playMode === 'coop') {
+      // 人多过床位时把床位补到够用（最多 4 张），不悄悄砍掉真人
+      const seats = humans + aiCount;
+      if (seats > beds) beds = Math.min(COOP_BEDS_MAX, seats);
       if (humans > beds) humans = beds;
       if (humans + aiCount > beds) aiCount = Math.max(0, beds - humans);
     }
