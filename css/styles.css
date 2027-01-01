@@ -4218,6 +4218,7 @@ html[data-mode="dark"] .library-files-title h3 .ic { color: #7dd3fc; }
   color: var(--text-2, #64748b);
 }
 
+.tip-custom span { white-space: nowrap; }
 .tip-custom input {
   width: 76px;
   border: none;
