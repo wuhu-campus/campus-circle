@@ -72,9 +72,11 @@ export function icon(name, cls = '') {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
-// 静态资源域名（2027-01-02）：图片等资源统一走 jsDelivr CDN，html 里的 <img src> 不会跟着模块走，
-// 所以这里显式写明绝对地址；CDN 不可用时浏览器自然显示占位，不影响功能。
-export const ASSET_BASE = 'https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@gh-pages/';
+// 静态资源域名：图片等资源走 CDN，html 里的 <img src> 不会跟着模块走，所以这里写成绝对地址。
+// 用 import.meta.url 反推当前这份模块所在的根目录（CDN 上是发版标签、本地开发是 localhost），
+// 这样每次发版换标签时图片自动跟着换，不会像写死 @gh-pages 那样拿到旧标签/未预热的副本。
+const ASSET_ROOT = new URL('../', import.meta.url).href;
+export const ASSET_BASE = ASSET_ROOT;
 export const EMBLEM_URL = `${ASSET_BASE}icons/school-emblem.png`;
 
 // 学校品牌标记：统一使用校徽图片
