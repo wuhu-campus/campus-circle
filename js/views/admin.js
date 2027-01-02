@@ -71,7 +71,7 @@ function userRowHtml(u, meId) {
       <div class="admin-row-info">
         <div class="admin-row-name">${escapeHtml(u.nickname)}${roleTag(u.role)}${u.isTest ? '<span class="admin-test-tag" title="这是用来测试的账号，普通用户看不到这个标识">测试号</span>' : ''}${u.disabled ? '<span class="admin-disabled-tag">已停用</span>' : ''}</div>
         <div class="admin-row-meta">${escapeHtml(u.accountLabel || '')}${u.email ? ' · ' + escapeHtml(u.email) : ''}${u.phone ? ' · ' + escapeHtml(u.phone) : ''} · Lv.${u.level || 1} · ${u.postCount || 0} 篇内容</div>
-        <div class="admin-row-meta dim">${u.hasPassword ? '已设密码 · 用「账号 + 密码」登录' : '待激活 · 本人填编号 + 自设密码即可进站'} · 注册 ${u.createdAt ? fmtRelative(u.createdAt) : '—'} · 最近登录 ${u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '从未'}</div>
+        <div class="admin-row-meta dim">${u.hasPassword ? '已设密码 · 用「账号 + 密码」登录' : '未设密码（旧版预发号，激活通道已停用，请他走「首次进入」自助注册）'} · 注册 ${u.createdAt ? fmtRelative(u.createdAt) : '—'} · 最近登录 ${u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '从未'}</div>
       </div>
       <span class="admin-row-go">${icon('next')}<span>主页</span></span>
     </a>
@@ -138,15 +138,9 @@ export async function renderAdmin(ctxArg, query = {}) {
       </section>
 
       <section class="card admin-create">
-        <h3>${icon('plus')} 给同学开账号</h3>
-        <p class="admin-hint">点一下，系统<strong>随机发一个账号编号</strong>（昵称可留空）。把编号转给本人，他打开网页、在「首次进入」里填编号 + 自设密码就能进站——<strong>不用记注册键，也不用记密码</strong>。</p>
-        <form id="admin-create-form" class="admin-form">
-          <label>昵称<input id="admin-nickname" maxlength="16" placeholder="选填，不填就叫「同学+编号」"></label>
-          <label>手机号<input id="admin-phone" inputmode="numeric" maxlength="11" placeholder="选填，11 位手机号"></label>
-          <label class="admin-form-check"><input type="checkbox" id="admin-as-admin"> 同时设为管理员</label>
-          <button class="btn btn-primary" type="submit" id="admin-create-submit">${icon('plus')}<span>发一个账号</span></button>
-        </form>
-        <div class="admin-create-result" id="admin-create-result" hidden></div>
+        <h3>${icon('info')} 账号怎么开</h3>
+        <p class="admin-hint">注册已改成<strong>自助发号</strong>：同学自己打开网页 →「首次进入」→ 设个密码，系统当场按顺序发一个账号编号给他，<strong>不需要圈主先发编号</strong>，也不需要注册键。</p>
+        <p class="admin-hint">要给人管理员权限，就在下面的账号列表里找到这位同学（他已经自己注册好），点「设为管理员」。</p>
       </section>
 
       <section class="card admin-list-card">
@@ -169,41 +163,6 @@ export async function renderAdmin(ctxArg, query = {}) {
         e.preventDefault();
         const value = page.querySelector('#admin-q').value.trim();
         ctx.navigate('#/admin' + (value ? '?q=' + encodeURIComponent(value) : '') + '&t=' + Date.now());
-      });
-
-      const form = page.querySelector('#admin-create-form');
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const submit = page.querySelector('#admin-create-submit');
-        const nickname = page.querySelector('#admin-nickname').value.trim();
-        const phone = page.querySelector('#admin-phone').value.trim();
-        const asAdmin = page.querySelector('#admin-as-admin').checked;
-        submit.disabled = true;
-        try {
-          const res = await api('/api/admin/users', {
-            method: 'POST',
-            body: { nickname, phone, role: asAdmin ? 'admin' : 'member' },
-          });
-          const box = page.querySelector('#admin-create-result');
-          box.hidden = false;
-          box.innerHTML = `${icon('check')}<span>已发号 <b>${escapeHtml(res.user.nickname)}</b>：
-            账号 <code class="admin-key">${escapeHtml(String(res.user.accountNo || ''))}</code>
-            <button class="btn btn-ghost btn-sm" id="admin-copy-cred">${icon('link')}<span>复制编号</span></button>
-            <br><small class="dim">把编号转给本人就行：他打开网页 →「首次进入」→ 填这个编号 + 自己设个密码即可进站，不需要别的口令。</small></span>`;
-          const copyBtn = box.querySelector('#admin-copy-cred');
-          if (copyBtn) {
-            copyBtn.addEventListener('click', () => {
-              copyText(String(res.user.accountNo), copyBtn);
-            });
-          }
-          toast(`账号 ${res.user.accountNo} 已发出`, 'success');
-          form.reset();
-          setTimeout(() => ctx.navigate(reloadHash('')), 2600);
-        } catch (err) {
-          toast(err.message, 'error');
-        } finally {
-          submit.disabled = false;
-        }
       });
 
       const list = page.querySelector('#admin-list');
