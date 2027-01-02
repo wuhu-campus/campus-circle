@@ -14,8 +14,8 @@ import { drawMultiScene } from './tangping-draw-rooms.js';
 export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText = '' } = {}) {
   const bots = mode === 'bots';
   const note = noteText || (bots
-    ? '开局在走廊里花 30 秒找自己的房并上床（WASD 或点地板走位），躺下后床才产币；全场只有一只猎梦在砸房，你是 1 号床，AI 室友会自己建塔升级。点击自己房间的空位建造，别人的房间不能操作。'
-    : '2~4 人共用这台设备（同屏真人至多 2 位，其余位由 AI 室友补）：开局走廊 30 秒各自走到自己房门上床，谁先躺下谁先攒金币；全场只有一只猎梦，它一间房一间房地砸。点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
+    ? '开局在走廊里花 30 秒挑一间空房并上床（WASD 或点地板走位），房间自己选，躺下后这间房就归你、床才产币；全场只有一只猎梦在砸房，AI 室友会自己建塔升级。点击自己房间的空位建造，别人的房间不能操作。'
+    : '2~4 人共用这台设备（同屏真人至多 2 位，其余位由 AI 室友补）：开局走廊 30 秒，房间自己选，走进任意一间空房就上床，谁先躺下这间房就归谁、先开始攒金币；全场只有一只猎梦，它一间房一间房地砸。点自己那一列的空位建造，金币各房独立，谁的床被拆谁出局。');
   return `<div class="tp-layout">
     <section class="card tp-main-card">
       <div class="tp-hud" id="tp-hud">
@@ -42,7 +42,7 @@ export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText =
       <section class="card tp-tip-card">
         <h3>${icon('sparkles')} 小提示</h3>
         <ul class="tp-tips">
-          <li>开局先在走廊里：30 秒内把小人走到自己房门上床（1 号位 WASD、2 号位方向键，也可以直接点地板），躺下之后床才开始吐金币。</li>
+          <li>开局先在走廊里：30 秒内把小人走进任意一间空房就上床（1 号位 WASD、2 号位方向键，也可以直接点地板）——房间自己选，谁先躺进去归谁，躺下之后床才开始吐金币。</li>
           <li>全场只有一只猎梦，它一间房一间房砸过去；炮台够得到的都能开火，隔壁房的火力也能帮上忙。</li>
           <li>开局 162 金币：先摆两座炮台，再把床升到 2 级让产币滚起来。</li>
           <li>点一下自己那一列的空位就能建造；顶上一排房间数据卡同步显示每间房的金币、产币、门和床，点哪张就切到哪间房。</li>
@@ -94,6 +94,15 @@ export function mountMultiStage(opts) {
   let destroyed = false;
 
   const activeRoom = () => state.rooms[state.activeRoom] || state.rooms[0];
+  // 走廊里点地板走的是「自己的小人」：房是自己选的，小人可能已经换到别的房里
+  function mySleeperRoom() {
+    const act = state.rooms[state.activeRoom];
+    if (act && !act.isAI && act.sleeper && !act.sleeper.inBed) return act;
+    const awake = state.rooms
+      .filter((r) => !r.isAI && r.sleeper && !r.sleeper.inBed)
+      .sort((a, b) => (a.playerIdx || 0) - (b.playerIdx || 0));
+    return awake[0] || state.rooms.filter((r) => !r.isAI)[0] || null;
+  }
   const selectedSlot = () => {
     if (!state.selected) return null;
     const room = state.rooms[state.selected.roomId];
@@ -111,7 +120,10 @@ export function mountMultiStage(opts) {
 
   // 每间房一张数据卡：金币、产币、门/床同步显示，点一下切换正在看的房间
   function teamHtml() {
-    const humans = state.rooms.filter((r) => !r.isAI);
+    // 房间自己选、还可能中途换人，所以「你 / 队友」按人的序号排，不按房间号
+    const humans = state.rooms
+      .filter((r) => !r.isAI)
+      .sort((a, b) => (a.playerIdx || 0) - (b.playerIdx || 0));
     const corridor = state.phase === 'corridor';
     return state.rooms.map((room, i) => {
       const active = state.activeRoom === room.id;
@@ -165,10 +177,10 @@ export function mountMultiStage(opts) {
       const inBed = !!(s && s.inBed);
       const mine = !room.isAI;
       return `<div class="tp-build-main"><div class="tp-corridor-hint">
-        <b>${inBed ? '🛏️ 已经躺好了' : (mine ? `先找自己的门：${room.name}房` : `${room.name}房 · AI 室友正在往里走`)}</b>
+        <b>${inBed ? '🛏️ 已经躺好了' : (mine ? `挑一间空房躺进去（这间是 ${room.name}房）` : `${room.name}房 · AI 室友正在往里走`)}</b>
         <span>${inBed
-          ? '上床之后床就开始吐金币了；全员躺好猎梦就下楼，30 秒到点还没躺下的人会被自动塞进房里'
-          : (mine ? '走廊倒数 30 秒：WASD 走位（2 号位用方向键），也可以直接点地板走过去；走到自己那扇门再往里走一步就上床' : 'AI 室友会自己走到自己的房门口上床')}</span>
+          ? '上床之后床就开始吐金币了；全员躺好猎梦就下楼，30 秒到点还没躺下的人会被自动塞进房'
+          : (mine ? '走廊倒数 30 秒：WASD 走位（2 号位用方向键），也可以直接点地板走过去；房间自己选，走到任意一间空房门口再往里走一步就上床，已经有人躺下的房进不去' : 'AI 室友会自己走到自己的房门口上床')}</span>
       </div></div>`;
     }
     const editable = canEditRoom(room);
@@ -386,15 +398,11 @@ export function mountMultiStage(opts) {
     const x = (e.clientX - rect.left) * (W / rect.width);
     const y = (e.clientY - rect.top) * (H / rect.height);
     if (state.phase === 'corridor') {
-      // 走廊阶段：点地板就是「往那儿走」
-      const room = activeRoom();
+      // 走廊阶段：点地板就是「往那儿走」。房间自己选，点哪儿都往哪儿走
+      const room = mySleeperRoom();
       if (!room) return;
-      if (room.isAI) {
-        toast('这是 AI 室友的房；点上面那张自己的房间卡切过去再走', 'info', 1800);
-        return;
-      }
       if (room.sleeper && room.sleeper.inBed) return;
-      corridorWalkTo(state, room.id, x, Math.min(y, 282));
+      corridorWalkTo(state, room.id, x, y);
       return;
     }
     for (const room of state.rooms) {
@@ -497,7 +505,9 @@ export function mountMultiStage(opts) {
   // 走廊走位：1 号位 WASD，2 号位方向键（同屏合玩一人一套键）
   const held = { 0: new Set(), 1: new Set() };
   function humanRooms() {
-    return state.rooms.filter((r) => !r.isAI);
+    return state.rooms
+      .filter((r) => !r.isAI)
+      .sort((a, b) => (a.playerIdx || 0) - (b.playerIdx || 0));
   }
   function pushWalkDir(which) {
     const room = humanRooms()[which];

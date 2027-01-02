@@ -466,7 +466,7 @@ export function drawCorridor(ctx, state) {
   ctx.fillText(`走廊倒数 ${Math.ceil(left)}s`, cx, 56);
   ctx.font = '11px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillStyle = '#94a3b8';
-  ctx.fillText('WASD 或点地板 · 走到自己的门再往里一步', cx, 73);
+  ctx.fillText('WASD 或点地板 · 走进任意一间空房就上床', cx, 73);
   ctx.fillStyle = 'rgba(148,163,184,0.25)';
   rrPath(ctx, cx - 110, 78, 220, 3, 1.5);
   ctx.fill();
