@@ -4,6 +4,7 @@ import { icon, escapeHtml, toast } from '../ui.js';
 import { gamesTop } from './common.js';
 import { gameFullscreenButtonHtml, bindGameFullscreen } from './fullscreen.js';
 import { hasCloudRooms, normalizeRoomCode, isValidRoomCode } from './room.js';
+import { parkShell } from './room-keeper.js';
 
 /**
  * @param {object} opts
@@ -216,7 +217,28 @@ export function createGameShell(opts) {
     injectSwitchButton();
   }
 
-  return {
+  // 房主在房间里，用户切去站内其他页面：不销毁子视图，整块 DOM 挪进屏幕外继续跑
+  let parkedOnce = false;
+
+  function tryPark() {
+    if (parkedOnce || disposed || !child || typeof child.parkInfo !== 'function' || !rootEl) return false;
+    let info = null;
+    try { info = child.parkInfo(); } catch (err) { console.error('[shell] parkInfo', err); }
+    if (!info || !info.canPark || !info.code) return false;
+    const el = rootEl.querySelector('#game-shell');
+    if (!el) return false;
+    if (fsBinding) {
+      try { fsBinding.destroy(); } catch (_) { /* ignore */ }
+      fsBinding = null;
+    }
+    parkShell({ gameId, code: info.code, el, shell: api, child, title });
+    parkedOnce = true;
+    rootEl = null;
+    stageEl = null;
+    return true;
+  }
+
+  const api = {
     html: `<div class="games-page game-shell" id="game-shell"><div class="game-shell-stage" id="game-shell-stage"></div></div>`,
     async mount(page) {
       rootEl = page;
@@ -230,11 +252,27 @@ export function createGameShell(opts) {
       }
       switchHandler = () => {};
     },
+    // 从托管容器里搬回来：恢复引用并重挂按钮，不重建房间连接
+    resume(page) {
+      rootEl = page;
+      disposed = false;
+      parkedOnce = false;
+      stageEl = page.querySelector('#game-shell-stage') || stageEl;
+      if (!stageEl) return;
+      injectSwitchButton();
+      if (child && typeof child.onHostResume === 'function') {
+        try { child.onHostResume(); } catch (err) { console.error('[shell] resume', err); }
+      }
+    },
+    parked() { return parkedOnce; },
     destroy() {
+      if (tryPark()) return;
       disposed = true;
       teardownChild();
       rootEl = null;
       stageEl = null;
       switchHandler = null;
-    },  };
+    },
+  };
+  return api;
 }

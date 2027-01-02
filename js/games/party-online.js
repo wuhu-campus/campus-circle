@@ -728,6 +728,18 @@ export function createPartyOnline(gameId, opts = {}) {
       root.addEventListener('click', onClick);
       root.addEventListener('change', onChange);
     },
+    // 房主离开这一页时由桌游外壳判断能不能托管（房间还在跑到别的页面也不掉线）
+    parkInfo() {
+      if (!room || !room.conn.active || !room.conn.isHost) return null;
+      const code = room.conn.code;
+      if (!code) return null;
+      return { canPark: true, code, gameId, phase };
+    },
+    onHostResume() {
+      if (!room || !rootEl) return;
+      render();
+      toast(`已回到房间 ${room.conn.code || ''}`, 'success', 1800);
+    },
     destroy() {
       resetConnState();
       if (rootEl) {

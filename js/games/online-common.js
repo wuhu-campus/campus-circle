@@ -8,6 +8,7 @@ import {
   setRoomStatus, createRoomLink,
 } from './room.js';
 import { startRoomAdvertiser } from './lobby.js';
+import { notifyRoomFull, resetRoomFull } from './room-keeper.js';
 import { mountRoomSocial } from './room-social.js?v=6';
 
 export function onlinePageHtml(title, subtitle, tag = '联机') {
@@ -73,6 +74,49 @@ export function setupOnlineRoom(cfg) {
     social: null,
   };
   let destroyed = false;
+  let fullNotified = false;
+
+  // 大厅展示快照：默认按在线 peers 算人数，各游戏可用 advertise 覆盖口径
+  // （例如聚会游戏把「测试席位」也算进人数，满人房在大厅就显示满员）
+  function buildAdvertiseSnapshot() {
+    const base = {
+      humans: conn.peers.length || 1,
+      capacity: conn.capacity,
+      mode: conn.mode,
+      createdAt: conn.createdAt,
+      players: conn.peers.map((p) => ({ uid: p.uid, name: p.name })).slice(0, 12),
+    };
+    if (typeof advertise === 'function') {
+      try {
+        const over = advertise(conn);
+        if (over && typeof over === 'object') return { ...base, ...over };
+      } catch (err) { console.error('[online] advertise', err); }
+    }
+    return base;
+  }
+
+  // 房间满员时给房主弹窗；房主此刻可能正在站内别的页面（房间在后台托管），所以弹窗挂在 body 上
+  function checkRoomFull(snap) {
+    if (!conn.isHost || !conn.active) return;
+    const capacity = Number(conn.capacity) || 0;
+    if (!capacity) return;
+    const humans = Number(snap && snap.humans) || 0;
+    if (humans >= capacity) {
+      if (fullNotified) return;
+      fullNotified = true;
+      notifyRoomFull({
+        gameId,
+        code: conn.code,
+        title: (entry && entry.title) || '',
+        capacity,
+        humans,
+        parked: !document.body.contains(root),
+      });
+    } else if (fullNotified) {
+      fullNotified = false;
+      resetRoomFull(conn.code);
+    }
+  }
 
   // 房间内的成员 / 聊天 / 加好友面板（所有联机游戏共用）
   function stopSocial() {
@@ -146,6 +190,8 @@ export function setupOnlineRoom(cfg) {
     if (conn.isHost && conn.roomSize) conn.capacity = conn.roomSize;
     conn.createdAt = Date.now();
     conn.peers = [];
+    fullNotified = false;
+    resetRoomFull();
     roomRoot.innerHTML = roomShellHtml({ code });
     conn.refs = bindRoomShell(root, {
       code, gameId,
@@ -179,6 +225,7 @@ export function setupOnlineRoom(cfg) {
         conn.peers = Array.isArray(peers) ? peers : [];
         if (conn.adv) conn.adv.update();
         if (conn.social) conn.social.updateMembers();
+        try { checkRoomFull(buildAdvertiseSnapshot()); } catch (err) { console.error('[online] full', err); }
         if (typeof onPeers === 'function') {
           try { onPeers(peers, conn); } catch (err) { console.error('[online]', err); }
         }
@@ -221,21 +268,9 @@ export function setupOnlineRoom(cfg) {
         code,
         host: conn.profile,
         getSnapshot: () => {
-          const base = {
-            humans: conn.peers.length || 1,
-            capacity: conn.capacity,
-            mode: conn.mode,
-            createdAt: conn.createdAt,
-            players: conn.peers.map((p) => ({ uid: p.uid, name: p.name })).slice(0, 12),
-          };
-          // 各游戏可覆盖大厅展示口径（如聚会游戏把测试席位也算进人数）
-          if (typeof advertise === 'function') {
-            try {
-              const over = advertise(conn);
-              if (over && typeof over === 'object') return { ...base, ...over };
-            } catch (err) { console.error('[online] advertise', err); }
-          }
-          return base;
+          const snap = buildAdvertiseSnapshot();
+          checkRoomFull(snap);
+          return snap;
         },
       });
     }

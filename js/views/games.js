@@ -4,6 +4,7 @@ import { icon, escapeHtml, toast, avatarHtml } from '../ui.js';
 import { emptyState } from '../components.js';
 import { gamesTop } from '../games/common.js';
 import { copyText, normalizeRoomCode } from '../games/room.js';
+import { takeParkedShell } from '../games/room-keeper.js';
 import { watchLobby, gameMeta, GAME_ORDER, roomAgeText } from '../games/lobby.js';
 
 // ---------------------------------------------------------------------------
@@ -641,6 +642,25 @@ export async function renderGames(ctx, id, query) {
   }
   if (LOBBY_IDS.has(key)) return createLobbyPage(query);
   const initialRoom = query && query.room ? String(query.room) : '';
+  // 房主之前离开这一页但房间还在托管：直接把原视图搬回来，不重建连接
+  if (initialRoom) {
+    const parked = takeParkedShell(key, initialRoom);
+    if (parked) {
+      const shell = parked.shell;
+      return {
+        html: '',
+        mount(page) {
+          page.appendChild(parked.el);
+          shell.resume(page);
+          toast(`已回到托管中的房间 ${parked.code}`, 'success', 2000);
+        },
+        destroy() {
+          // 再次离开：还能托管就继续托管，否则彻底收掉
+          try { shell.destroy(); } catch (err) { console.error('[games] destroy', err); }
+        },
+      };
+    }
+  }
   // 进到具体桌游才下载对应引擎；未收录的 id 直接走「不存在」，不再白拉一堆模块
   if (PLAYABLE_IDS.has(key)) return await localShell(key, initialRoom);
   if (PARTY_IDS.has(key)) return await partyShell(key, initialRoom);
