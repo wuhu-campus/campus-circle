@@ -37,7 +37,7 @@ export function renderLogin(errorMsg) {
       <div class="login-card">
         <div class="login-card-head">
           <h2>欢迎来到芜湖一中校园圈</h2>
-          <p>点一下就进：系统自动发一个账号编号，设个密码即可，邮箱可以以后补</p>
+          <p>点一下就进：系统自动发一个账号编号，设个密码即可；圈主给过编号的，填编号直接激活</p>
         </div>
         ${errorMsg ? `<div class="form-error">${escapeHtml(errorMsg)}</div>` : ''}
 
@@ -49,7 +49,12 @@ export function renderLogin(errorMsg) {
 
           <div class="login-auto-note" id="login-auto-note" style="display:flex;gap:8px;align-items:flex-start;padding:10px 12px;margin:0 0 14px;border-radius:10px;background:#eef2ff;border:1px solid #dbe3ff;color:#3b4a7a;font-size:13px;line-height:1.55">
             <span style="flex:none;display:inline-flex;margin-top:1px">${icon('sparkles')}</span>
-            <span>不需要注册键点下面的按钮，系统会<em style="font-style:normal;font-weight:600;color:#16358f">按顺序发你一个账号编号</em>；你只要设一个密码就能进站。编号会在下一步显示，记下来以后登录要用。</span>
+            <span>不需要注册键点下面的按钮，系统会<em style="font-style:normal;font-weight:600;color:#16358f">按顺序发你一个账号编号</em>；你只要设一个密码就能进站。<br>圈主<em style="font-style:normal;font-weight:600;color:#16358f">已经给过你编号</em>的话，填在下面那一栏，用编号 + 自设密码直接进。</span>
+          </div>
+
+          <div class="field" id="login-claim-no-field">
+            <label for="login-claim-no">圈主给的编号 <span class="label-hint">选填</span></label>
+            <input id="login-claim-no" name="accountNo" inputmode="numeric" maxlength="12" placeholder="例如 120；留空就现场发一个新号">
           </div>
 
           <div class="field" id="login-id-field" hidden>
@@ -86,7 +91,7 @@ export function renderLogin(errorMsg) {
           <div class="login-aux">
             <a href="javascript:void(0)" id="login-forgot">忘记密码？</a>
             <span class="login-aux-sep" id="login-aux-sep">·</span>
-            <span class="login-aux-hint">首次进入会自动发号，不需要注册键</span>
+            <span class="login-aux-hint">首次进入自动发号；圈主给过编号就填编号</span>
           </div>
         </form>
 
@@ -162,6 +167,8 @@ export function bindLogin(root, onSuccess) {
 function bindLoginForm(root, form, onSuccess) {
   const idField = root.querySelector('#login-id-field');
   const idInput = root.querySelector('#login-identifier');
+  const claimNoField = root.querySelector('#login-claim-no-field');
+  const claimNoInput = root.querySelector('#login-claim-no');
   const emailField = root.querySelector('#login-email-field');
   const emailInput = root.querySelector('#login-email');
   const codeField = root.querySelector('#login-code-field');
@@ -194,6 +201,7 @@ function bindLoginForm(root, form, onSuccess) {
     const isLogin = mode === 'login';
     const isReset = mode === 'reset';
     idField.hidden = !isLogin;
+    if (claimNoField) claimNoField.hidden = !isClaim;
     emailField.hidden = !isReset;
     codeField.hidden = !isReset;
     passField.hidden = false;
@@ -282,21 +290,25 @@ function bindLoginForm(root, form, onSuccess) {
       return;
     }
 
-    // 首次进入：不用账号也不用注册键，直接让后端顺次发号
+    // 首次进入：填了圈主给的编号就按编号激活，没填就让后端现场顺次发一个新号
     if (mode === 'claim') {
       if (password !== confirmInput.value) {
         showErr('两次输入的密码不一致');
         confirmInput.focus();
         return;
       }
+      const claimNo = claimNoInput ? claimNoInput.value.replace(/[^\d]/g, '') : '';
+      const byNumber = !!claimNo;
       submitBtn.disabled = true;
       const original = submitBtn.innerHTML;
-      submitBtn.innerHTML = `<span class="spinner light"></span><span>正在发放账号…</span>`;
+      submitBtn.innerHTML = `<span class="spinner light"></span><span>${byNumber ? '正在激活这个编号…' : '正在发放账号…'}</span>`;
       try {
-        const res = await api('/api/auth/register', { method: 'POST', body: { password }, silent: true });
+        const res = byNumber
+          ? await api('/api/auth/claim', { method: 'POST', body: { accountNo: claimNo, password }, silent: true })
+          : await api('/api/auth/register', { method: 'POST', body: { password }, silent: true });
         if (res && res.token) setToken(res.token);
-        const no = res.accountNo || (res.user && res.user.accountNo) || '';
-        toast(no ? `账号 ${no} 已发给你，请记下来` : '账号已发放', 'success');
+        const no = res.accountNo || (res.user && res.user.accountNo) || claimNo || '';
+        toast(byNumber ? `编号 ${no} 已激活，密码就是你刚设的` : (no ? `账号 ${no} 已发给你，请记下来` : '账号已发放'), 'success');
         openSetup(res.user || {});
       } catch (err) {
         showErr(err.message || '进入失败，请重试');

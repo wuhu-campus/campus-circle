@@ -9,7 +9,7 @@ function reloadHash(q) {
   return '#/admin' + (q ? '?q=' + encodeURIComponent(q) + '&t=' + Date.now() : '?t=' + Date.now());
 }
 
-// 复制「账号 + 注册键」：剪贴板 API 不可用（非 HTTPS / 旧浏览器）时退回 execCommand
+// 复制账号编号：剪贴板 API 不可用（非 HTTPS / 旧浏览器）时退回 execCommand
 async function copyText(text, btn) {
   let ok = false;
   try {
@@ -27,7 +27,7 @@ async function copyText(text, btn) {
       document.body.removeChild(ta);
     } catch (_) { ok = false; }
   }
-  toast(ok ? '账号 + 注册键已复制' : '复制失败，请手动抄写', ok ? 'success' : 'error');
+  toast(ok ? '账号编号已复制' : '复制失败，请手动抄写', ok ? 'success' : 'error');
   if (ok && btn) {
     const old = btn.innerHTML;
     btn.innerHTML = `${icon('check')}<span>已复制</span>`;
@@ -55,8 +55,8 @@ function userRowHtml(u, meId) {
       </button>`);
     }
     if (!isSelf && !u.disabled) {
-      actions.push(`<button class="btn btn-ghost btn-sm" data-register-key-user="${escapeHtml(u.id)}" data-register-key-name="${escapeHtml(u.nickname)}">
-        ${icon('link')}<span>注册键</span>
+      actions.push(`<button class="btn btn-ghost btn-sm" data-copy-account="${escapeHtml(String(u.accountNo || ''))}" data-copy-name="${escapeHtml(u.nickname)}">
+        ${icon('link')}<span>复制编号</span>
       </button>`);
     }
     if (!isSelf && !u.disabled) {
@@ -71,7 +71,7 @@ function userRowHtml(u, meId) {
       <div class="admin-row-info">
         <div class="admin-row-name">${escapeHtml(u.nickname)}${roleTag(u.role)}${u.isTest ? '<span class="admin-test-tag" title="这是用来测试的账号，普通用户看不到这个标识">测试号</span>' : ''}${u.disabled ? '<span class="admin-disabled-tag">已停用</span>' : ''}</div>
         <div class="admin-row-meta">${escapeHtml(u.accountLabel || '')}${u.email ? ' · ' + escapeHtml(u.email) : ''}${u.phone ? ' · ' + escapeHtml(u.phone) : ''} · Lv.${u.level || 1} · ${u.postCount || 0} 篇内容</div>
-        <div class="admin-row-meta dim">${u.hasPassword ? '已设密码' : (u.hasRegisterKey ? '待激活 · 用注册键进入' : '待激活 · 还没有注册键')}${u.registerKeyUsedAt ? ' · 注册键已用过' : ''} · 注册 ${u.createdAt ? fmtRelative(u.createdAt) : '—'} · 最近登录 ${u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '从未'}</div>
+        <div class="admin-row-meta dim">${u.hasPassword ? '已设密码 · 用「账号 + 密码」登录' : '待激活 · 本人填编号 + 自设密码即可进站'} · 注册 ${u.createdAt ? fmtRelative(u.createdAt) : '—'} · 最近登录 ${u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '从未'}</div>
       </div>
       <span class="admin-row-go">${icon('next')}<span>主页</span></span>
     </a>
@@ -139,12 +139,12 @@ export async function renderAdmin(ctxArg, query = {}) {
 
       <section class="card admin-create">
         <h3>${icon('plus')} 给同学开账号</h3>
-        <p class="admin-hint">只填昵称就行：系统顺次发账号编号，并生成一枚<strong>注册键</strong>（形如 ABCD-2345）。把「账号 + 注册键」转给本人，他首次进入后可自己决定要不要设置密码、绑定邮箱。</p>
+        <p class="admin-hint">点一下就发一个<strong>账号编号</strong>（系统自动顺次发，昵称可留空）。把编号转给本人，他打开网页、在「首次进入」里填编号 + 自设密码就能进站——<strong>不用记注册键</strong>。</p>
         <form id="admin-create-form" class="admin-form">
-          <label>昵称<input id="admin-nickname" maxlength="16" placeholder="如：高一(3)班 小周" required></label>
+          <label>昵称<input id="admin-nickname" maxlength="16" placeholder="选填，不填就叫「同学+编号」"></label>
           <label>手机号<input id="admin-phone" inputmode="numeric" maxlength="11" placeholder="选填，11 位手机号"></label>
           <label class="admin-form-check"><input type="checkbox" id="admin-as-admin"> 同时设为管理员</label>
-          <button class="btn btn-primary" type="submit" id="admin-create-submit">${icon('plus')}<span>创建账号</span></button>
+          <button class="btn btn-primary" type="submit" id="admin-create-submit">${icon('plus')}<span>发一个账号</span></button>
         </form>
         <div class="admin-create-result" id="admin-create-result" hidden></div>
       </section>
@@ -186,19 +186,17 @@ export async function renderAdmin(ctxArg, query = {}) {
           });
           const box = page.querySelector('#admin-create-result');
           box.hidden = false;
-          box.innerHTML = `${icon('check')}<span>已开好 <b>${escapeHtml(res.user.nickname)}</b>：
+          box.innerHTML = `${icon('check')}<span>已发号 <b>${escapeHtml(res.user.nickname)}</b>：
             账号 <code class="admin-key">${escapeHtml(String(res.user.accountNo || ''))}</code>
-            注册键 <code class="admin-key">${escapeHtml(res.registerKey || '')}</code>
-            <button class="btn btn-ghost btn-sm" id="admin-copy-cred">${icon('link')}<span>复制账号 + 注册键</span></button>
-            <br><small class="dim">把这两样转给本人；他首次进入后可自选设置密码、绑定邮箱。注册键显示这一次，丢了就点他那一行的「注册键」重新生成。</small></span>`;
+            <button class="btn btn-ghost btn-sm" id="admin-copy-cred">${icon('link')}<span>复制编号</span></button>
+            <br><small class="dim">把编号转给本人就行：他打开网页 →「首次进入」→ 填这个编号 + 自己设个密码即可进站，不需要别的口令。</small></span>`;
           const copyBtn = box.querySelector('#admin-copy-cred');
           if (copyBtn) {
             copyBtn.addEventListener('click', () => {
-              const text = `账号 ${res.user.accountNo}　注册键 ${res.registerKey}`;
-              copyText(text, copyBtn);
+              copyText(String(res.user.accountNo), copyBtn);
             });
           }
-          toast('账号已创建', 'success');
+          toast(`账号 ${res.user.accountNo} 已发出`, 'success');
           form.reset();
           setTimeout(() => ctx.navigate(reloadHash('')), 2600);
         } catch (err) {
@@ -225,40 +223,14 @@ export async function renderAdmin(ctxArg, query = {}) {
           }
           return;
         }
-        const keyBtn = e.target.closest('[data-register-key-user]');
-        if (keyBtn) {
-          const id = keyBtn.dataset.registerKeyUser;
-          const name = keyBtn.dataset.registerKeyName || '该账号';
-          const ok = await confirmDialog({
-            title: '生成注册键',
-            text: `给「${name}」生成一枚新的注册键。旧注册键立即作废，新的只显示这一次。确定吗？`,
-            confirmText: '生成',
-          });
-          if (!ok) return;
-          keyBtn.disabled = true;
-          try {
-            const res = await api(`/api/admin/users/${id}/register-key`, { method: 'POST', body: {} });
-            const line = keyBtn.closest('.admin-row-actions');
-            if (line) {
-              let out = line.querySelector('.admin-key-out');
-              if (!out) {
-                out = document.createElement('div');
-                out.className = 'admin-key-out';
-                line.appendChild(out);
-              }
-              out.innerHTML = `<span>账号 <code class="admin-key">${escapeHtml(String(res.user.accountNo || ''))}</code> 注册键 <code class="admin-key">${escapeHtml(res.registerKey || '')}</code></span>`;
-              const copy = document.createElement('button');
-              copy.className = 'btn btn-ghost btn-sm';
-              copy.innerHTML = `${icon('link')}<span>复制</span>`;
-              copy.addEventListener('click', () => copyText(`账号 ${res.user.accountNo}　注册键 ${res.registerKey}`, copy));
-              out.appendChild(copy);
-            }
-            toast('注册键已生成，只显示这一次', 'success');
-          } catch (err) {
-            toast(err.message, 'error');
-          } finally {
-            keyBtn.disabled = false;
+        const copyAccBtn = e.target.closest('[data-copy-account]');
+        if (copyAccBtn) {
+          const no = copyAccBtn.dataset.copyAccount || '';
+          if (!no) {
+            toast('这个账号还没有编号', 'error');
+            return;
           }
+          copyText(no, copyAccBtn);
           return;
         }
         const ownerBtn = e.target.closest('[data-owner-user]');
