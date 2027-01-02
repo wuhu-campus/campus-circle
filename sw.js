@@ -16,10 +16,10 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v95';
+const CACHE = 'campus-circle-v96';
 // 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
 // 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
-const BUILD = '20270103i';
+const BUILD = '20270103j';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
@@ -73,6 +73,13 @@ function isCdnAsset(url) {
   return (url.origin === CDN_ORIGIN || url.origin === CDN_MIRROR) && url.pathname.startsWith(CDN_ROOT);
 }
 
+// 缓存键带上 BUILD：每次发版等于换一套全新的缓存命名空间。
+// 否则「新的 app.js + 上一次缓存里的旧 ui.js」会在模块层撞出
+// “does not provide an export named ...” 这种致命错配，页面直接卡在启动画面。
+function versionedKey(base, pathname) {
+  return base + pathname + '?b=' + BUILD;
+}
+
 function shellUrls() {
   return [
     ...CORE_LOCAL.map((u) => new URL(u, self.location.href).href),
@@ -97,7 +104,8 @@ async function precache(urls, skipExisting) {
       try {
         const a = new URL(url, self.location.href);
         const isCdn = a.origin === CDN_ORIGIN || a.origin === CDN_MIRROR;
-        const key = (isCdn ? CDN_ORIGIN : a.origin) + a.pathname;
+        // 本源的 HTML（./ 与 index.html）不参与版本命名空间：导航要靠它能直接命中。
+        const key = isCdn ? versionedKey(CDN_ORIGIN, a.pathname) : a.origin + a.pathname;
         if (skipExisting && (await cache.match(key))) return;
         const req = isCdn
           ? new Request(a.href, { cache: 'reload', mode: 'cors', credentials: 'omit' })
@@ -178,7 +186,7 @@ function cachePut(cache, key, res) {
 
 // CDN 资源：缓存优先 + 后台静默更新；CDN 和缓存都拿不到时退回同源 github.io 的同一路径。
 function serveCdn(event, url) {
-  const key = CDN_ORIGIN + url.pathname;
+  const key = versionedKey(CDN_ORIGIN, url.pathname);
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key);
@@ -251,7 +259,7 @@ self.addEventListener('fetch', (event) => {
   if (/\.(?:js|mjs|css|json|webmanifest)$/i.test(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const key = url.origin + url.pathname;
+      const key = versionedKey(url.origin, url.pathname);
       const cached = await cache.match(key);
       const network = fetch(req).then((res) => {
         if (res && res.ok && res.type === 'basic') cachePut(cache, key, res);
@@ -269,7 +277,7 @@ self.addEventListener('fetch', (event) => {
   // 其余同源静态资源（图片/字体）：缓存优先并后台更新
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const key = url.origin + url.pathname;
+    const key = versionedKey(url.origin, url.pathname);
     const cached = await cache.match(key);
     const network = fetch(req).then((res) => {
       if (res && res.ok && res.type === 'basic') cachePut(cache, key, res);
