@@ -16,10 +16,10 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v108';
+const CACHE = 'campus-circle-v109';
 // 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
 // 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
-const BUILD = '20270104k';
+const BUILD = '20270104l';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
@@ -30,7 +30,7 @@ const NAV_TIMEOUT_MS = 2500;
 // 再不行才退回同源 github.io 的同一路径。
 const CDN_ORIGIN = 'https://cdn.jsdelivr.net';
 const CDN_MIRROR = 'https://gcore.jsdelivr.net';
-const CDN_ROOT = '/gh/wuhu-campus/campus-circle@rel-20270104k/';
+const CDN_ROOT = '/gh/wuhu-campus/campus-circle@rel-20270104l/';
 const CDN_BASE = CDN_ORIGIN + CDN_ROOT;
 const CDN_MIRROR_BASE = CDN_MIRROR + CDN_ROOT;
 
