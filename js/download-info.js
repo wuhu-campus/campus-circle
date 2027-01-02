@@ -4,9 +4,9 @@
 // 输出到 public/download/ 下，因此发布到 Pages 后可以直接下载。
 
 export const LOCAL_PACKAGE = {
-  version: '2027-01-01',
-  fileName: 'campus-circle-local-20270101.zip',
-  sizeText: '约 1.0MB',
+  version: '2027-01-02',
+  fileName: 'campus-circle-local-20270102.zip',
+  sizeText: '约 1.2MB',
   node: '20 或更高',
   port: 3000,
 };

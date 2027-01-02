@@ -30,7 +30,7 @@ const NAV_TIMEOUT_MS = 2500;
 // 再不行才退回同源 github.io 的同一路径。
 const CDN_ORIGIN = 'https://cdn.jsdelivr.net';
 const CDN_MIRROR = 'https://gcore.jsdelivr.net';
-const CDN_ROOT = '/gh/wuhu-campus/campus-circle@rel-20270103b/';
+const CDN_ROOT = '/gh/wuhu-campus/campus-circle@rel-20270103c/';
 const CDN_BASE = CDN_ORIGIN + CDN_ROOT;
 const CDN_MIRROR_BASE = CDN_MIRROR + CDN_ROOT;
 
