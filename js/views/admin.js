@@ -139,7 +139,7 @@ export async function renderAdmin(ctxArg, query = {}) {
 
       <section class="card admin-create">
         <h3>${icon('plus')} 给同学开账号</h3>
-        <p class="admin-hint">点一下就发一个<strong>账号编号</strong>（系统自动顺次发，昵称可留空）。把编号转给本人，他打开网页、在「首次进入」里填编号 + 自设密码就能进站——<strong>不用记注册键</strong>。</p>
+        <p class="admin-hint">点一下，系统<strong>随机发一个账号编号</strong>（昵称可留空）。把编号转给本人，他打开网页、在「首次进入」里填编号 + 自设密码就能进站——<strong>不用记注册键，也不用记密码</strong>。</p>
         <form id="admin-create-form" class="admin-form">
           <label>昵称<input id="admin-nickname" maxlength="16" placeholder="选填，不填就叫「同学+编号」"></label>
           <label>手机号<input id="admin-phone" inputmode="numeric" maxlength="11" placeholder="选填，11 位手机号"></label>
