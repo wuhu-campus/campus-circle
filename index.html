@@ -12,9 +12,9 @@
   <title>芜湖一中校园圈</title>
   <!-- 发版标识：与 sw.js 的 BUILD 保持一致。回访时 Service Worker 靠它判断
        本地缓存的这份 HTML 能不能直接拿来秒开，发版后自动改走网络。 -->
-  <meta name="cc-build" content="20270104h">
-  <link rel="icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/icons/icon-192.png">
+  <meta name="cc-build" content="20270104i">
+  <link rel="icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/icons/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <!-- 预连接后端：首屏第一个接口就省掉 DNS + TLS 握手（约 0.3–1 秒） -->
   <link rel="preconnect" href="https://jgplogdkqglnntiwixio.supabase.co" crossorigin>
@@ -86,26 +86,26 @@
   </style>
   <!-- 首屏依赖的模块提前拉起：ES 模块默认是「下一层 import 解析完才发请求」的瀑布流，
        预加载后这 9 个文件在 HTML 解析阶段就并发下载，弱网下能省 2–3 个往返 -->
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/config.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/api.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/ui.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/context.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/components.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/realtime.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/download-info.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/views/login.js" crossorigin>
-  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/views/home.js" crossorigin>
-  <link rel="preload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/icons/school-emblem.png" as="image">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/css/styles-20270103f.css" crossorigin onerror="__ccLinkFallback(this)">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/css/qq-theme.css" crossorigin onerror="__ccLinkFallback(this)">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/css/polish.css" crossorigin onerror="__ccLinkFallback(this)">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/config.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/api.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/ui.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/context.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/components.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/realtime.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/download-info.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/views/login.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/views/home.js" crossorigin>
+  <link rel="preload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/icons/school-emblem.png" as="image">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/css/styles-20270103f.css" crossorigin onerror="__ccLinkFallback(this)">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/css/qq-theme.css" crossorigin onerror="__ccLinkFallback(this)">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/css/polish.css" crossorigin onerror="__ccLinkFallback(this)">
   <!-- games.css（80KB）只在进桌游页时才由 app.js 按需插入，不阻塞首屏 -->
   <script>
     // 本地预览（node server.js，127.0.0.1 / localhost）时把上面的 CDN 绝对地址换回同源相对路径，
     // 改本地文件立刻能看到效果；线上（github.io）继续走 jsDelivr。
     (function () {
       if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
-      var CDN = 'https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/';
+      var CDN = 'https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/';
       var els = document.querySelectorAll('link[href^="' + CDN + '"], script[src^="' + CDN + '"], img[src^="' + CDN + '"]');
       for (var i = 0; i < els.length; i++) {
         var el = els[i];
@@ -118,7 +118,7 @@
 <body data-route="boot">
   <div id="app">
     <div class="boot-screen">
-      <span class="brand-mark brand-mark-lg"><img src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/icons/school-emblem.png" alt="芜湖一中校徽" width="56" height="56"></span>
+      <span class="brand-mark brand-mark-lg"><img src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/icons/school-emblem.png" alt="芜湖一中校徽" width="56" height="56"></span>
       <h1>芜湖一中校园圈</h1>
       <p class="boot-school">芜湖一中 · 始于 1765</p>
       <div class="loading-box"><span class="spinner"></span><span>正在进入芜湖一中校园圈…</span></div>
@@ -130,7 +130,7 @@
   <noscript><div style="padding:24px;text-align:center">请启用 JavaScript 以使用芜湖一中校园圈。</div></noscript>
   <!-- 部署期运行时配置（云端模式）；本地 node server.js 下可留空或删掉此行 -->
   <script src="./js/runtime-config.js"></script>
-  <script type="module" src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/js/app.js" crossorigin
+  <script type="module" src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/js/app.js" crossorigin
     onerror="__ccScriptFallback(this, true)"></script>
   <script>
     // 慢启动兜底（2027-01-02，改动：恢复「备用线路」，指向本站自有的 Pages 项目）
@@ -170,7 +170,7 @@
         var app = document.getElementById('app');
         if (!app) return;
         app.innerHTML = '<div class="boot-screen">'
-          + '<span class="brand-mark brand-mark-lg"><img src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104h/icons/school-emblem.png" alt="芜湖一中校徽"></span>'
+          + '<span class="brand-mark brand-mark-lg"><img src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270104i/icons/school-emblem.png" alt="芜湖一中校徽"></span>'
           + '<h1>芜湖一中校园圈</h1>'
           + '<p class="boot-school">加载时间有点长</p>'
           + '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">'
