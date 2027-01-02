@@ -11,6 +11,19 @@ import { emptyState } from './components.js';
 import { renderLogin, bindLogin } from './views/login.js';
 import { renderHome } from './views/home.js';
 
+// 手机版（PWA）安装支持：Chrome / Edge 会抛出 beforeinstallprompt，
+// 这里先接住，下载页的「安装到手机」按钮再把它弹出来。
+// iOS 没有这个事件，靠 Safari「分享 → 添加到主屏幕」，见 views/download.js。
+if (typeof window !== 'undefined') {
+  window.__ccInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    window.__ccInstallPrompt = e;
+    try { window.dispatchEvent(new Event('cc:install-available')); } catch (_) { /* ignore */ }
+  });
+  window.addEventListener('appinstalled', () => { window.__ccInstallPrompt = null; });
+}
+
 // 视图按路由懒加载
 // 原来 10 个 views 全是静态 import，等于「打开首页就要先下完聊天/详情/我的/钱包/后台」——
 // 首屏 18 个模块 313KB（gzip 约 100KB），弱网下要多等好几轮往返。
@@ -1100,6 +1113,8 @@ async function boot() {
   // 首屏画完、主线程空闲之后，才去补桌游资源与 SW 的其余预缓存，
   // 避免它们和首屏抢跨境带宽（手机上就是「页面出来了但滚动发涩」的根源之一）
   warmHeavyOnIdle();
+  // 手机上（安卓 / 苹果）空闲后提示一次「装到桌面」，不确定要不要装的同学就点掉，7 天不再打扰
+  import('./install-tip.js').then((m) => m.initInstallTip && m.initInstallTip()).catch(() => {});
 }
 
 boot().catch((err) => {
