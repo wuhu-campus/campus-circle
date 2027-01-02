@@ -1,6 +1,6 @@
 // 首页：7 大栏目 + 帖子/文件库筛选 + 搜索 + 最新 / 最热 + 校园热议侧栏
 
-import { icon, escapeHtml, toast, canModerate } from '../ui.js';
+import { icon, escapeHtml, toast, canModerate, EMBLEM_URL } from '../ui.js';
 import { api } from '../api.js';
 import { ctx } from '../context.js';
 import { postCardHtml, bindPostActions, emptyState, mobileHeader } from '../components.js';
@@ -186,7 +186,7 @@ export async function renderHome(ctxArg, query = {}) {
   <div class="home-layout">
     <div class="home-main">
       <section class="home-hero">
-        <img class="home-hero-emblem" src="./icons/school-emblem.png" alt="" aria-hidden="true">
+        <img class="home-hero-emblem" src="${EMBLEM_URL}" alt="" aria-hidden="true">
         <span class="home-hero-orb orb-1" aria-hidden="true"></span>
         <span class="home-hero-orb orb-2" aria-hidden="true"></span>
         <span class="home-hero-emoji he-1" aria-hidden="true">📚</span>

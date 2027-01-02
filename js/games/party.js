@@ -5,6 +5,7 @@ import { gamesTop, rulesDetails, shuffle } from './common.js';
 import { nameOrnamentHtml, miniOrnamentHtml } from './sanguosha-ornaments.js';
 import { openWerewolfFlow } from './werewolf-flow.js';
 import { openAvalonFlow } from './avalon-flow.js';
+import { openSanguoshaFlow } from './sanguosha-game.js';
 
 // ============================================================================
 // 通用工具
@@ -579,7 +580,10 @@ const SANGUOSHA_RULES = `
     <li><b>主公明置：</b>主公身份公开，主公体力上限 +1（武将牌上已按主公身份把体力补足并标出）；其余身份隐藏。</li>
     <li><b>武将分配：</b>开启后从标准包 25 名武将中随机分配不重复武将：曹操、司马懿、夏侯惇、张辽、许褚、郭嘉、甄姬、刘备、关羽、张飞、诸葛亮、赵云、马超、黄月英、孙权、甘宁、吕蒙、黄盖、周瑜、大乔、陆逊、孙尚香、华佗、吕布、貂蝉。</li>
     <li><b>体力与技能：</b>武将牌上标明势力、体力上限与全部技能（含技能类型与完整描述）；主公技只在该玩家为主公时生效，非主公玩家的主公技会标注为不启用。</li>
-    <li><b>使用说明：</b>本工具负责身份、武将、体力与技能提示以及主持人总览，不包含卡牌与技能结算；请配合实体标准包卡牌进行游戏。</li>
+    <li><b>回合流程：</b>发牌后点「开始流程」进入回合制：<b>判定阶段</b>（结算判定区里的乐不思蜀 / 兵粮寸断 / 闪电）→ <b>摸牌阶段</b>（摸 2 张，兵粮寸断跳过）→ <b>出牌阶段</b>（用牌、出【杀】、装备、放锦囊，乐不思蜀跳过）→ <b>弃牌阶段</b>（手牌数超过体力则弃到等于体力），然后轮到下一位存活角色。</li>
+    <li><b>牌堆：</b>精简标准包 103 张——【杀】30、【闪】15、【桃】8，决斗 / 过河拆桥 / 顺手牵羊 / 无中生有 / 南蛮入侵 / 万箭齐发 / 桃园结义 / 五谷丰登，延时锦囊 乐不思蜀 / 兵粮寸断 / 闪电，以及武器 8 把（含诸葛连弩连杀、青釭剑无视防具）、防具（八卦阵判定、仁王盾挡黑杀、白银狮子减伤）、进攻 / 防御坐骑。</li>
+    <li><b>技能说明：</b>武将技能由界面提示名称与描述，但需要玩家按桌面口算结算（例如奸雄收牌、武圣转化、咆哮连杀），工具不自动执行技能。</li>
+    <li><b>使用说明：</b>本工具负责身份、武将、体力、牌堆与回合阶段流转；涉及技能改写规则的场合，请由主持人手动增删牌或改体力并口头说明。</li>
   </ul>`;
 
 // ============================================================================
@@ -662,7 +666,8 @@ export const PARTY_CONFIGS = {
       '先选玩法：身份局按人数分主公、忠臣、反贼、内奸，主公身份明置且体力上限 +1；乱斗模式不发身份，3 人即可开局，所有人互为对手。',
       '勾选「随机分配武将」可为每位玩家发一名不重复的标准包武将，武将牌上会写清势力、体力上限与技能。',
       '主公技只对主公生效，非主公玩家（包括乱斗模式的所有人）的主公技在武将牌上会标注「不启用」，请勿误用。',
-      '身份与武将分配后，请使用实体卡牌进行回合；本工具不替代完整卡牌与技能结算。',
+      '身份与武将分配后点「开始流程」，工具会用自带牌堆按「判定 → 摸牌 → 出牌 → 弃牌」推进整局：轮到谁就先把设备交给谁，响应【杀】【决斗】时也会叫对应的玩家看牌。',
+      '技能按标准包原文显示，但需要你们自己口算结算；遇到技能改规则的情况，由主持人手动处理后再继续流程。',
     ],
   },
 };
@@ -774,7 +779,8 @@ export function renderParty(gameId) {
           <div class="party-result-actions">
             ${cfg.id === 'werewolf' ? `<button type="button" class="btn btn-primary" id="party-werewolf-flow">${icon('moon')}<span>开始流程 · 进入夜晚</span></button>` : ''}
             ${cfg.id === 'avalon' ? `<button type="button" class="btn btn-primary" id="party-avalon-flow">${icon('dice')}<span>开始流程 · 进入第 1 轮任务</span></button>` : ''}
-            <button type="button" class="btn ${cfg.id === 'werewolf' || cfg.id === 'avalon' ? 'btn-ghost' : 'btn-primary'}" id="party-host">${icon('shield')}<span>主持人身份总览</span></button>
+            ${cfg.id === 'sanguosha' ? `<button type="button" class="btn btn-primary" id="party-sanguosha-flow">${icon('play')}<span>开始流程 · 回合（判定/摸牌/出牌/弃牌）</span></button>` : ''}
+            <button type="button" class="btn ${cfg.id === 'werewolf' || cfg.id === 'avalon' || cfg.id === 'sanguosha' ? 'btn-ghost' : 'btn-primary'}" id="party-host">${icon('shield')}<span>主持人身份总览</span></button>
             <button type="button" class="btn btn-ghost" id="party-reopen-pass">${icon('eye')}<span>重新传阅身份</span></button>
             <button type="button" class="btn btn-ghost" id="party-redeal">${icon('refresh')}<span>重新发牌</span></button>
             <button type="button" class="btn btn-ghost" id="party-reset">${icon('undo')}<span>返回设置</span></button>
@@ -1113,6 +1119,21 @@ export function renderParty(gameId) {
           if (!state.players) return;
           openAvalonFlow(state.players, {
             quests: avalonQuests(state.players.length),
+            onRestart: () => {
+              const names = state.players.map((p) => p.name);
+              applyDeal(names);
+              openPassModal(0);
+            },
+          });
+        });
+      }
+      const sgsBtn = page.querySelector('#party-sanguosha-flow');
+      if (sgsBtn && cfg.id === 'sanguosha') {
+        sgsBtn.addEventListener('click', () => {
+          if (!state.players) return;
+          openSanguoshaFlow(state.players, {
+            mode: state.mode,
+            generalOf: (id) => findGeneral(id),
             onRestart: () => {
               const names = state.players.map((p) => p.name);
               applyDeal(names);

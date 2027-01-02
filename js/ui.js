@@ -72,11 +72,16 @@ export function icon(name, cls = '') {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
+// 静态资源域名（2027-01-02）：图片等资源统一走 jsDelivr CDN，html 里的 <img src> 不会跟着模块走，
+// 所以这里显式写明绝对地址；CDN 不可用时浏览器自然显示占位，不影响功能。
+export const ASSET_BASE = 'https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@gh-pages/';
+export const EMBLEM_URL = `${ASSET_BASE}icons/school-emblem.png`;
+
 // 学校品牌标记：统一使用校徽图片
 export function brandMarkHtml(size = 'md', extra = '') {
   const sizeCls = size && size !== 'md' ? ` brand-mark-${size}` : '';
   const cls = `brand-mark${sizeCls}${extra ? ' ' + extra : ''}`;
-  return `<span class="${cls}"><img src="./icons/school-emblem.png" alt="芜湖一中校徽" draggable="false"></span>`;
+  return `<span class="${cls}"><img src="${EMBLEM_URL}" alt="芜湖一中校徽" draggable="false"></span>`;
 }
 
 // 简单的 QQ 企鹅风格标志

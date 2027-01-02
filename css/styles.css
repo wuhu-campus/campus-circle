@@ -1,3 +1,4 @@
+/* 2027-01-02 deploy-retry */
 /* ==========================================================================
    校园圈 · Campus Circle 样式表
    模块：基础变量 / 通用组件 / 布局壳 / 登录 / 首页 / 帖子 / 分类 / 聊天 / 我的 / 用户主页 / 响应式
@@ -4248,7 +4249,6 @@ html[data-mode="dark"] .library-files-title h3 .ic { color: #7dd3fc; }
 }
 
 .points-btn { font-weight: 600; }
-
 /* ===== 2027-01-01 点击稳定性（全站）=====
    与 games.css 末尾同一套口径：hover 只改描边/阴影/亮度，绝不改变几何位置，
    避免指针停在元素边缘时 hover 往复抖动把 click 吃掉；按下用亮度做即时反馈。 */
@@ -4283,4 +4283,86 @@ html[data-mode="dark"] .library-files-title h3 .ic { color: #7dd3fc; }
 button, a, [role="button"], .card, .quick-chip, .fab {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+/* ============================================================
+   账号发放制（2027-01-02）：首次进入「账号 + 注册键」→ 完善账号
+   ============================================================ */
+.login-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.login-setup-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.login-setup-head b { font-size: 18px; }
+.login-setup-head span {
+  font-size: 12px;
+  color: var(--text-3, #94a3b8);
+  background: var(--surface-2, #f1f5f9);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+.login-setup-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-3, #64748b);
+}
+.login-setup-hint em { font-style: normal; font-weight: 600; color: #2563eb; }
+.setup-block {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 14px;
+  padding: 14px 14px 12px;
+  background: var(--surface, #fff);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.setup-block h3 {
+  margin: 0;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.setup-block h3 svg { width: 15px; height: 15px; color: #2563eb; }
+.setup-opt {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3, #94a3b8);
+  border: 1px dashed var(--border, #e2e8f0);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.setup-block .btn { align-self: flex-start; }
+.setup-ok {
+  margin: 0;
+  font-size: 12.5px;
+  color: #15803d;
+  background: #f0fdf4;
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+.login-setup-foot { padding-top: 2px; }
+.admin-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  background: var(--surface-2, #f1f5f9);
+  border-radius: 6px;
+  padding: 2px 7px;
+  letter-spacing: 1px;
+}
+.admin-key-out {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-2, #475569);
 }

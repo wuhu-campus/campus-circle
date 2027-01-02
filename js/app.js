@@ -72,7 +72,8 @@ function ensureGamesCss() {
   gamesCssPromise = new Promise((resolve) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = new URL('../css/games.css', import.meta.url).href;
+    // 带版本参数：桌游样式改版（本轮加了全屏布局）后能立刻拿到新样式，不被旧的 HTTP/SW 缓存顶住
+    link.href = new URL('../css/games.css?v=20270102a', import.meta.url).href;
     link.onload = () => resolve(true);
     link.onerror = () => resolve(false);
     document.head.appendChild(link);
@@ -884,7 +885,9 @@ function registerSw() {
     : location.protocol === 'https:';
   if (!secure) return;
   try {
-    const swUrl = new URL('../sw.js', import.meta.url).href;
+    // Service Worker 必须同源注册：app.js 本体可能来自 jsDelivr CDN（import.meta.url 是 CDN 地址），
+    // 所以这里按页面地址解析，拿到的始终是站点自己的 ./sw.js。
+    const swUrl = new URL('./sw.js', location.href).href;
     navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' })
       .then((reg) => { try { reg.update(); } catch (_) { /* ignore */ } })
       .catch(() => { /* ignore */ });

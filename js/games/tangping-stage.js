@@ -369,9 +369,15 @@ export function mountTangpingStage(opts) {
     const x = (e.clientX - rect.left) * (W / rect.width);
     const y = (e.clientY - rect.top) * (H / rect.height);
     let hit = null;
+    let bestD = Infinity;
     for (const slot of state.slots) {
-      const half = slotHalf(slot);
-      if (Math.abs(x - slot.x) <= half && Math.abs(y - slot.y) <= half) { hit = slot; break; }
+      // 吸附：格子外再给 10px 容差，取最近的一个；严格方框判定会让手一抖就落空
+      const grab = slotHalf(slot) + 10;
+      const dx = Math.abs(x - slot.x);
+      const dy = Math.abs(y - slot.y);
+      if (dx > grab || dy > grab) continue;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; hit = slot; }
     }
     if (hit) {
       const next = state.selectedSlot === hit.id ? null : hit.id;

@@ -516,223 +516,126 @@ function slowSprite(level) {
 
 function doorSprite(tier) {
   // tier: 0 完好 1 裂纹 2 破损 3 濒碎
-  // 贴图是「正视图」的门板：78 宽 × 96 高，绘制时按底边对齐墙线，别再用 3:1 的扁条
-  return sprite(`door:${tier}`, 78, 96, (g) => {
-    const x = 6, y = 6, w = 66, h = 84;
+  // 简约款：一格宽的横条（原始 96×24），画的时候按格子宽度等比铺在墙线上
+  return sprite(`door:${tier}`, 96, 24, (g) => {
+    const x = 3, y = 4, w = 90, h = 16, r = 8;
 
-    // 门洞投影
-    g.fillStyle = 'rgba(2,6,23,0.62)';
-    rrPath(g, x - 5, y - 5, w + 10, h + 11, 8);
+    // 贴墙的影子
+    g.fillStyle = 'rgba(2,6,23,0.55)';
+    rrPath(g, x - 1, y + 2.5, w + 2, h, r);
     g.fill();
 
-    // 石质门套
-    g.fillStyle = grad(g, 0, y - 4, 0, y + h + 4, [[0, '#8a5a26'], [0.55, '#6b431c'], [1, '#391d09']]);
-    rrPath(g, x - 4, y - 4, w + 8, h + 8, 7);
+    // 门条本体
+    g.fillStyle = grad(g, 0, y, 0, y + h, [[0, '#d18a2f'], [0.5, '#a3550f'], [1, '#6d3208']]);
+    rrPath(g, x, y, w, h, r);
     g.fill();
-    g.strokeStyle = 'rgba(18,10,4,0.85)';
+    g.strokeStyle = 'rgba(38,18,6,0.92)';
+    g.lineWidth = 1.1;
+    g.stroke();
+
+    // 顶部高光
+    g.strokeStyle = 'rgba(255,214,150,0.42)';
     g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(x + 7, y + 3);
+    g.lineTo(x + w - 7, y + 3);
     g.stroke();
 
-    // 门楣（横梁）
-    g.fillStyle = grad(g, x - 6, y - 11, x + w + 6, y - 11, [[0, '#9a6528'], [1, '#5c3410']]);
-    rrPath(g, x - 6, y - 11, w + 12, 10, 3);
-    g.fill();
-    g.strokeStyle = 'rgba(18,10,4,0.8)';
-    g.stroke();
-
-    // 门板
-    g.fillStyle = grad(g, x, y, x, y + h, [[0, '#c4761d'], [0.5, '#9a4a10'], [1, '#6d3208']]);
-    rrPath(g, x, y, w, h, 3.5);
-    g.fill();
-    g.strokeStyle = 'rgba(38,18,6,0.9)';
-    g.lineWidth = 1.2;
-    g.stroke();
-
-    // 竖向木纹（门是立着的，纹路要上下走）
-    g.strokeStyle = 'rgba(69,26,3,0.28)';
-    g.lineWidth = 0.8;
-    for (let i = 1; i < 7; i++) {
-      const px = x + (w / 7) * i;
+    // 木纹分隔
+    g.strokeStyle = 'rgba(69,26,3,0.26)';
+    g.lineWidth = 0.7;
+    for (let i = 1; i < 5; i++) {
+      const px = x + (w / 5) * i;
       g.beginPath();
-      g.moveTo(px, y + 1.6);
-      g.lineTo(px + (i % 2 ? 0.7 : -0.7), y + h - 1.6);
+      g.moveTo(px, y + 2.2);
+      g.lineTo(px, y + h - 2.2);
       g.stroke();
     }
 
-    // 两块内凹门板
-    for (const [py, ph] of [[y + 10, h * 0.4], [y + h * 0.56, h * 0.3]]) {
-      g.fillStyle = 'rgba(55,24,5,0.26)';
-      rrPath(g, x + 8, py, w - 16, ph, 3);
-      g.fill();
-      g.strokeStyle = 'rgba(255,214,150,0.18)';
-      g.lineWidth = 0.9;
-      rrPath(g, x + 8, py, w - 16, ph, 3);
-      g.stroke();
-    }
-
-    // 上下铁箍
-    g.fillStyle = 'rgba(71,85,105,0.92)';
-    g.fillRect(x + 3, y + 4, w - 6, 3);
-    g.fillRect(x + 3, y + h - 7, w - 6, 3);
-    g.fillStyle = 'rgba(226,232,240,0.55)';
-    for (let k = 0; k < 4; k++) {
-      g.beginPath();
-      g.arc(x + 10 + k * 15, y + 5.5, 0.85, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.arc(x + 10 + k * 15, y + h - 5.5, 0.85, 0, Math.PI * 2);
-      g.fill();
-    }
-
-    // 左侧合页（三枚）
-    g.fillStyle = 'rgba(100,116,139,0.95)';
-    for (let i = 0; i < 3; i++) {
-      rrPath(g, x - 1, y + 10 + i * 28, 5, 6, 1.4);
-      g.fill();
-    }
-
-    // 右侧把手 + 锁片
-    g.fillStyle = '#b98a2e';
-    rrPath(g, x + w - 12, y + h * 0.5 - 1.5, 9, 3, 1.5);
-    g.fill();
+    // 门把手
     g.fillStyle = '#fbbf24';
     g.beginPath();
-    g.arc(x + w - 6.5, y + h * 0.5, 2.4, 0, Math.PI * 2);
+    g.arc(x + w - 10, y + h / 2, 2, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.5)';
+    g.fillStyle = 'rgba(255,255,255,0.55)';
     g.beginPath();
-    g.arc(x + w - 7.2, y + h * 0.5 - 0.8, 0.9, 0, Math.PI * 2);
+    g.arc(x + w - 10.6, y + h / 2 - 0.7, 0.7, 0, Math.PI * 2);
     g.fill();
 
-    // 猫眼
-    g.fillStyle = 'rgba(15,23,42,0.85)';
-    g.beginPath();
-    g.arc(x + w * 0.5, y + 18, 1.2, 0, Math.PI * 2);
-    g.fill();
-
-    // 裂纹 / 破损
+    // 裂纹 / 破损（越破越暗，缺口越大）
     if (tier >= 1) {
-      g.strokeStyle = 'rgba(10,8,7,0.72)';
-      g.lineWidth = 1.1;
+      g.strokeStyle = 'rgba(10,8,7,0.66)';
+      g.lineWidth = 1;
       g.beginPath();
-      g.moveTo(x + 14, y + 8);
-      g.lineTo(x + 20, y + 20);
-      g.lineTo(x + 14, y + 30);
+      g.moveTo(x + 22, y + 2);
+      g.lineTo(x + 27, y + 9);
+      g.lineTo(x + 22, y + 15);
       g.stroke();
       g.beginPath();
-      g.moveTo(x + 52, y + 6);
-      g.lineTo(x + 46, y + 18);
-      g.lineTo(x + 52, y + 28);
+      g.moveTo(x + 58, y + 2);
+      g.lineTo(x + 53, y + 9);
+      g.lineTo(x + 58, y + 15);
       g.stroke();
     }
     if (tier >= 2) {
-      g.fillStyle = 'rgba(10,8,7,0.66)';
+      g.fillStyle = 'rgba(10,8,7,0.55)';
       g.beginPath();
-      g.moveTo(x + 28, y + 6);
-      g.lineTo(x + 42, y + 16);
-      g.lineTo(x + 34, y + 26);
-      g.lineTo(x + 22, y + 14);
+      g.moveTo(x + 38, y + 1.5);
+      g.lineTo(x + 50, y + 6);
+      g.lineTo(x + 44, y + 12);
+      g.lineTo(x + 34, y + 7);
       g.closePath();
       g.fill();
-      g.strokeStyle = 'rgba(10,8,7,0.8)';
-      g.lineWidth = 1;
-      g.beginPath();
-      g.moveTo(x + 42, y + 16); g.lineTo(x + 54, y + 10);
-      g.moveTo(x + 34, y + 26); g.lineTo(x + 30, y + 40);
-      g.stroke();
       // 破口透出的灯光
-      g.fillStyle = 'rgba(251,191,36,0.32)';
-      g.beginPath();
-      g.moveTo(x + 29, y + 8);
-      g.lineTo(x + 39, y + 15);
-      g.lineTo(x + 31, y + 24);
-      g.closePath();
-      g.fill();
+      g.fillStyle = 'rgba(251,191,36,0.4)';
+      g.fillRect(x + 39, y + 8, 6, 3);
     }
     if (tier >= 3) {
-      g.fillStyle = 'rgba(0,0,0,0.55)';
-      g.beginPath();
-      g.moveTo(x + 12, y + 8);
-      g.lineTo(x + 24, y + 24);
-      g.lineTo(x + 12, y + 40);
-      g.lineTo(x + 4, y + 22);
-      g.closePath();
+      g.fillStyle = 'rgba(6,10,18,0.8)';
+      rrPath(g, x + w - 20, y + 1, 18, h - 2, 6);
       g.fill();
-      g.fillStyle = 'rgba(248,113,113,0.5)';
+      g.fillStyle = 'rgba(248,113,113,0.45)';
       g.beginPath();
-      g.arc(x + 50, y + 60, 4.4, 0, Math.PI * 2);
-      g.fill();
-      // 门板下缘豁口
-      g.fillStyle = 'rgba(6,10,18,0.85)';
-      g.beginPath();
-      g.moveTo(x + w - 16, y + h);
-      g.lineTo(x + w - 4, y + h - 16);
-      g.lineTo(x + w, y + h);
-      g.closePath();
+      g.arc(x + 26, y + h / 2, 3.4, 0, Math.PI * 2);
       g.fill();
     }
   });
 }
 
 function doorBrokenSprite() {
-  // 破门：同样是 78 宽 × 96 高的正视图，中间只剩门洞和残板
-  return sprite('doorbroken', 78, 96, (g) => {
-    const x = 6, y = 6, w = 66, h = 84;
-    // 门洞：里面是卧室的暖光
+  // 破门：同样的一格宽横条，中间只剩门洞和残板
+  return sprite('doorbroken', 96, 24, (g) => {
+    const x = 3, y = 4, w = 90, h = 16, r = 8;
+    // 门洞（残留的暗条 + 卧室暖光）
     g.fillStyle = '#07101f';
-    rrPath(g, x - 2, y - 2, w + 4, h + 4, 6);
+    rrPath(g, x, y, w, h, r);
     g.fill();
-    g.fillStyle = rg(g, x + w / 2, y + h * 0.72, 3, 78, [[0, 'rgba(251,191,36,0.55)'], [0.55, 'rgba(180,83,9,0.18)'], [1, 'rgba(120,53,15,0)']]);
-    rrPath(g, x - 2, y - 2, w + 4, h + 4, 6);
+    g.fillStyle = rg(g, x + w / 2, y + h * 0.8, 2, 60, [[0, 'rgba(251,191,36,0.5)'], [1, 'rgba(120,53,15,0)']]);
+    rrPath(g, x, y, w, h, r);
     g.fill();
-
-    // 残留门套（石质）：左右立柱 + 断掉的门楣
-    g.fillStyle = grad(g, 0, y - 6, 0, y + h + 6, [[0, '#334155'], [1, '#0f172a']]);
-    rrPath(g, x - 5, y - 4, 9, h + 8, 4);
-    g.fill();
-    rrPath(g, x + w - 4, y - 4, 9, h + 8, 4);
-    g.fill();
-    rrPath(g, x - 5, y - 8, w * 0.42, 8, 3);
-    g.fill();
-    rrPath(g, x + w * 0.62, y - 8, w * 0.42 + 5, 8, 3);
-    g.fill();
-    g.strokeStyle = 'rgba(148,163,184,0.3)';
+    g.strokeStyle = 'rgba(148,163,184,0.35)';
     g.lineWidth = 1.1;
     g.stroke();
 
-    // 门板从左侧合页上斜挂着（没完全掉）
-    g.save();
-    g.translate(x - 1, y + 6);
-    g.rotate(0.34);
-    g.fillStyle = grad(g, 0, 0, 0, 34, [[0, '#a4530f'], [1, '#6a3008']]);
-    rrPath(g, 0, 0, 18, 34, 3);
+    // 两侧残留门套
+    g.fillStyle = '#334155';
+    rrPath(g, x - 2, y - 1, 8, h + 2, 3);
     g.fill();
-    g.strokeStyle = 'rgba(38,18,6,0.85)';
-    g.lineWidth = 1;
-    g.stroke();
-    g.fillStyle = 'rgba(100,116,139,0.95)';
-    g.fillRect(2, 4, 5, 4);
-    g.fillRect(2, 16, 5, 4);
+    rrPath(g, x + w - 6, y - 1, 8, h + 2, 3);
+    g.fill();
+
+    // 挂着的一块残板
+    g.save();
+    g.translate(x + 4, y + 2);
+    g.rotate(0.28);
+    g.fillStyle = grad(g, 0, 0, 0, 8, [[0, '#a4530f'], [1, '#6a3008']]);
+    rrPath(g, 0, 0, 22, 8, 2.5);
+    g.fill();
     g.restore();
-
-    // 门轴铆片
-    g.fillStyle = 'rgba(100,116,139,0.9)';
-    g.fillRect(x + 4, y + 8, 8, 3.6);
-
-    // 断裂的木条从右上侧垂下
-    g.fillStyle = '#78350f';
-    for (const [bx, by, bw, bh, rot] of [[x + 42, y + 4, 6, 26, -0.24], [x + 50, y + 3, 5, 34, -0.12], [x + 22, y + 66, 11, 5, 0.5]]) {
-      g.save();
-      g.translate(bx, by);
-      g.rotate(rot);
-      g.fillRect(0, 0, bw, bh);
-      g.restore();
-    }
 
     // 地上散落的木屑
     g.fillStyle = '#92400e';
-    for (const [bx, by, bw, bh, rot] of [[x + 16, y + h - 8, 14, 4, -0.18], [x + 34, y + h - 3, 11, 3.4, 0.12],
-      [x + 48, y + h - 12, 13, 3.2, -0.1], [x + 40, y + h + 2, 8, 3, 0.3]]) {
+    for (const [bx, by, bw, bh, rot] of [[x + 30, y + h - 2, 10, 3, -0.16], [x + 48, y + h, 8, 2.6, 0.12], [x + 62, y + h - 3, 9, 2.4, -0.08]]) {
       g.save();
       g.translate(bx, by);
       g.rotate(rot);

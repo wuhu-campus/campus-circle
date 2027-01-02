@@ -2697,3 +2697,151 @@ html[data-mode="dark"] .tp-tcard-gold { color: #fbbf24; }
   .tp-tcard-gold { font-size: 15px; }
   .tp-tcard-sub { font-size: 9.5px; }
 }
+
+/* ==========================================================================
+   三国杀 · 回合流程（判定 / 摸牌 / 出牌 / 弃牌）
+   ========================================================================== */
+.sgs-modal { max-width: 720px; width: min(94vw, 720px); }
+.sgs-head { background: linear-gradient(180deg, rgba(99,102,241,.08), #fff 70%); }
+.sgs-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sgs-head-main h3 { font-size: 17px; display: flex; align-items: center; gap: 7px; }
+.sgs-body { padding-top: 8px; max-height: min(76vh, 720px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* 阶段条 */
+.sgs-phase-bar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 7px 10px; margin-bottom: 12px; border-radius: 12px;
+  background: var(--surface-3, #eef1f9); border: 1px solid var(--border-soft, #e3e7f3);
+}
+.sgs-phase {
+  padding: 3px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 800;
+  color: var(--text-3, #8b93a7); background: transparent;
+}
+.sgs-phase.is-now { color: #fff; background: linear-gradient(135deg, #6366f1, #818cf8); box-shadow: 0 3px 9px rgba(99,102,241,.32); }
+.sgs-phase-arrow { width: 8px; height: 2px; background: var(--border, #d6dbea); border-radius: 2px; }
+
+/* 桌面座位条 */
+.sgs-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; margin: 14px 0 4px; }
+.sgs-seat {
+  padding: 8px 9px; border-radius: 12px; border: 1px solid var(--border-soft, #e3e7f3);
+  background: var(--card, #fff); min-width: 0;
+}
+.sgs-seat.is-now { border-color: rgba(99,102,241,.5); box-shadow: 0 0 0 3px rgba(99,102,241,.13); }
+.sgs-seat.is-dead { opacity: .5; filter: grayscale(1); }
+.sgs-seat-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.sgs-seat-top b { font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sgs-seat-no {
+  flex: none; width: 17px; height: 17px; border-radius: 5px; display: inline-flex;
+  align-items: center; justify-content: center; font-size: 10px; font-weight: 800;
+  color: var(--text-2, #555c74); background: var(--surface-3, #eef1f9);
+}
+.sgs-seat-role {
+  flex: none; margin-left: auto; padding: 1px 6px; border-radius: 99px;
+  font-size: 10px; font-weight: 800; color: var(--tone-text, #475569);
+  background: var(--tone-soft, #f1f5f9); border: 1px solid var(--tone-border, #e2e8f0);
+}
+.sgs-seat-hp { display: flex; align-items: center; gap: 3px; margin-top: 5px; }
+.sgs-hp-dot { width: 8px; height: 8px; border-radius: 50%; background: #e2e8f0; }
+.sgs-hp-dot.is-on { background: linear-gradient(135deg, #ef4444, #f87171); box-shadow: 0 0 0 1px rgba(239,68,68,.22); }
+.sgs-seat-hp em { margin-left: 4px; font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--text-3, #8b93a7); }
+.sgs-seat-meta { margin-top: 4px; font-size: 10.5px; color: var(--text-3, #8b93a7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sgs-seat-eq, .sgs-seat-jd { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.sgs-eq, .sgs-jd {
+  padding: 1px 5px; border-radius: 5px; font-size: 9.5px; font-weight: 700;
+  background: var(--surface-3, #eef1f9); color: var(--text-2, #555c74);
+}
+.sgs-jd { background: rgba(239,68,68,.1); color: #b91c1c; }
+
+/* 手牌 */
+.sgs-hand { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; }
+.sgs-hand-empty { margin: 10px 0; font-size: 12.5px; color: var(--text-3, #8b93a7); }
+.sgs-card {
+  position: relative; flex: none; width: 56px; height: 78px; padding: 0;
+  border-radius: 9px; border: 1px solid #cfd6e6; background: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+  box-shadow: 0 2px 5px rgba(30,40,80,.08);
+}
+.sgs-card:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 7px 14px rgba(30,40,80,.15); }
+.sgs-card.is-red .sgs-card-corner { color: #dc2626; }
+.sgs-card-corner { position: absolute; top: 4px; left: 5px; display: flex; flex-direction: column; align-items: center; line-height: 1; color: #1f2937; }
+.sgs-card-corner b { font-size: 11px; font-weight: 800; }
+.sgs-card-corner i { font-size: 11px; font-style: normal; }
+.sgs-card-name { font-size: 12px; font-weight: 800; letter-spacing: .5px; color: #1f2937; }
+.sgs-card.is-red .sgs-card-name { color: #b91c1c; }
+.sgs-card.is-sel { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.22); transform: translateY(-4px); }
+.sgs-card:disabled, .sgs-card.is-off { opacity: .42; cursor: default; }
+.sgs-card-tag {
+  position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%);
+  font-size: 9px; font-weight: 800; padding: 0 4px; border-radius: 4px;
+  color: var(--text-3, #8b93a7); background: var(--surface-3, #eef1f9);
+}
+
+/* 目标选择 */
+.sgs-targets { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; }
+.sgs-target {
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px;
+  border-radius: 10px; border: 1px solid var(--border, #d6dbea); background: var(--card, #fff);
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.sgs-target em { font-style: normal; font-size: 10.5px; color: var(--text-3, #8b93a7); }
+.sgs-target.is-pick { border-color: #6366f1; background: rgba(99,102,241,.1); color: #4338ca; }
+.sgs-target-empty { font-size: 12px; color: var(--text-3, #8b93a7); }
+
+/* 操作区 */
+.sgs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sgs-actions .btn { flex: 1 1 150px; justify-content: center; }
+.sgs-play-head p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.65; color: var(--text-2, #555c74); }
+.sgs-hint { color: var(--text-3, #8b93a7); }
+.sgs-skillline {
+  display: flex; align-items: flex-start; gap: 6px; padding: 6px 9px; border-radius: 9px;
+  font-size: 11.5px; line-height: 1.6; color: #475069;
+  background: rgba(250,204,21,.12); border: 1px solid rgba(250,204,21,.34);
+}
+.sgs-skillline .ic { width: 13px; height: 13px; flex: none; margin-top: 2px; color: #b45309; }
+
+/* 遮挡页 */
+.sgs-cover { text-align: center; padding: 16px 4px 8px; }
+.sgs-cover-emoji { font-size: 34px; display: block; margin-bottom: 4px; }
+.sgs-cover-name { font-size: 24px; font-weight: 900; letter-spacing: 1px; color: var(--text, #1f2540); }
+.sgs-cover-seat { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 700; color: var(--text-3, #8b93a7); }
+.sgs-cover p { margin: 10px 0 16px; font-size: 12.5px; line-height: 1.7; color: var(--text-2, #555c74); }
+
+.sgs-notice p { margin: 6px 0 10px; font-size: 13px; line-height: 1.75; color: var(--text-2, #555c74); }
+.sgs-wait { padding: 26px 8px; text-align: center; font-size: 13px; color: var(--text-3, #8b93a7); }
+
+/* 选牌 */
+.sgs-zones { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+.sgs-zones-hand { margin-top: 10px; }
+.sgs-zone-card {
+  display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 9px;
+  border: 1px solid var(--border, #d6dbea); background: var(--card, #fff); cursor: pointer; text-align: left;
+}
+.sgs-zone-card:hover { border-color: #6366f1; background: rgba(99,102,241,.07); }
+.sgs-zone-tag { font-size: 9.5px; font-weight: 800; color: var(--text-3, #8b93a7); }
+.sgs-zone-name { font-size: 12.5px; font-weight: 700; color: var(--text, #1f2540); }
+.sgs-zone-name i { font-style: normal; font-size: 10.5px; color: var(--text-3, #8b93a7); }
+.sgs-zone-blind { border-style: dashed; }
+
+/* 日志 */
+.sgs-log { list-style: none; margin: 12px 0 0; padding: 9px 11px; border-radius: 10px; background: var(--surface-2, #f5f7fc); }
+.sgs-log li { font-size: 11px; line-height: 1.7; color: var(--text-3, #8b93a7); }
+.sgs-log li:first-child { color: var(--text-2, #555c74); font-weight: 700; }
+
+/* 结束 */
+.sgs-over { padding: 14px 4px 6px; }
+.sgs-over p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.75; color: var(--text-2, #555c74); }
+.sgs-over-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sgs-over-actions .btn { flex: 1 1 160px; justify-content: center; }
+
+@media (max-width: 640px) {
+  .sgs-modal { width: 96vw; }
+  .sgs-card { width: 49px; height: 70px; }
+  .sgs-card-name { font-size: 11px; }
+  .sgs-seats { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
+  .sgs-body { max-height: 74vh; }
+}
+html[data-mode="dark"] .sgs-card { background: #232838; border-color: #3b4358; }
+html[data-mode="dark"] .sgs-card-name, html[data-mode="dark"] .sgs-card-corner { color: #e6ebf5; }
+html[data-mode="dark"] .sgs-card.is-red .sgs-card-name, html[data-mode="dark"] .sgs-card.is-red .sgs-card-corner { color: #f87171; }
+html[data-mode="dark"] .sgs-head { background: linear-gradient(180deg, rgba(99,102,241,.16), rgba(35,40,56,.92) 70%); }

@@ -115,7 +115,7 @@ export async function renderMe(ctxArg, query = {}) {
           ${roleBadgeHtml(user, 'role-badge-lg')}
           ${levelBadgeHtml(user, 'level-badge-lg')}
           ${titleBadgeHtml(user, 'title-badge-lg')}
-          <span class="qq-badge">${icon('shield')} ${user.email ? '邮箱已验证' : '账号密码'}</span>
+          <span class="qq-badge">${icon('shield')} ${user.email ? '邮箱已验证' : (user.hasPassword ? '账号密码' : '待绑定邮箱')}</span>
         </div>
         <div class="profile-account">${escapeHtml(user.accountLabel || '')}${user.email ? ' · ' + escapeHtml(user.email) : ''}${user.phone ? ' · ' + escapeHtml(user.phone) : ''}</div>
         <p class="profile-bio">${escapeHtml(bio)}</p>
@@ -132,6 +132,7 @@ export async function renderMe(ctxArg, query = {}) {
         ${roleOf(user) === 'owner' ? '' : (hasOwner ? '' : `<button class="btn btn-owner" id="me-claim-owner">${icon('crown')}<span>认领圈主</span></button>`)}
         <button class="btn btn-primary" id="me-edit">${icon('edit')}<span>编辑资料</span></button>
         <button class="btn btn-ghost" id="me-password">${icon('lock')}<span>${user.hasPassword ? '修改密码' : '设置密码'}</span></button>
+        <button class="btn btn-ghost" id="me-email">${icon('link')}<span>${user.email ? '改绑邮箱' : '绑定邮箱'}</span></button>
         <button class="btn btn-ghost" id="me-export">${icon('download')}<span>导出数据</span></button>
         <button class="btn btn-ghost danger-text" id="me-logout">${icon('logout')}<span>退出登录</span></button>
       </div>
@@ -562,6 +563,123 @@ export async function renderMe(ctxArg, query = {}) {
     }, 120);
   }
 
+  // 绑定 / 改绑邮箱：邮箱 + 验证码（未配置发信服务时验证码直接回显）
+  function openEmailModal() {
+    const current = user.email || '';
+    const overlay = openModal(`
+      <div class="modal-head">
+        <h3>${icon('link')} ${current ? '改绑邮箱' : '绑定邮箱'}</h3>
+        <button class="icon-btn" data-close aria-label="关闭">${icon('close')}</button>
+      </div>
+      <form class="modal-body profile-form" id="email-form" novalidate>
+        <div class="demo-note">${icon('info')}<span>绑定后可用邮箱找回密码，别人也能用邮箱找到你。当前${current ? '已绑定 ' + escapeHtml(current) : '还没有绑定邮箱'}。</span></div>
+        <div class="field">
+          <label for="bind-email">邮箱</label>
+          <input id="bind-email" name="email" type="email" maxlength="64" autocomplete="email" placeholder="例如 xiaoman@qq.com" value="${escapeHtml(current)}">
+        </div>
+        <div class="field">
+          <label for="bind-code">验证码</label>
+          <div class="field-inline">
+            <input id="bind-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码">
+            <button type="button" class="btn btn-ghost" id="bind-code-btn">获取验证码</button>
+          </div>
+          <p class="field-tip" id="bind-code-tip" hidden></p>
+        </div>
+        <div class="form-error" id="email-error" hidden></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>取消</button>
+          <button type="submit" class="btn btn-primary" id="email-submit">${icon('check')}<span>保存邮箱</span></button>
+        </div>
+      </form>
+    `, { className: 'modal-sm', bottomSheet: true });
+
+    const form = overlay.querySelector('#email-form');
+    const errBox = overlay.querySelector('#email-error');
+    const emailInput = overlay.querySelector('#bind-email');
+    const codeInput = overlay.querySelector('#bind-code');
+    const codeBtn = overlay.querySelector('#bind-code-btn');
+    const codeTip = overlay.querySelector('#bind-code-tip');
+    const submitBtn = overlay.querySelector('#email-submit');
+
+    function showErr(msg) {
+      errBox.textContent = msg;
+      errBox.hidden = false;
+    }
+
+    codeBtn.addEventListener('click', async () => {
+      errBox.hidden = true;
+      const email = emailInput.value.trim();
+      if (!email) {
+        showErr('请先填写邮箱');
+        emailInput.focus();
+        return;
+      }
+      codeBtn.disabled = true;
+      codeBtn.textContent = '发送中…';
+      try {
+        const res = await api('/api/auth/bind-code', { method: 'POST', body: { email }, silent: true });
+        codeTip.hidden = false;
+        if (res.devCode) {
+          codeTip.textContent = `未配置发信服务，本次验证码：${res.devCode}（${Math.round((res.expiresIn || 600) / 60)} 分钟内有效）`;
+          codeInput.value = res.devCode;
+        } else {
+          codeTip.textContent = res.message || '验证码已发送，请查收邮箱';
+        }
+        toast('验证码已发送', 'success');
+        let left = 60;
+        const timer = setInterval(() => {
+          left -= 1;
+          if (left <= 0) {
+            clearInterval(timer);
+            codeBtn.disabled = false;
+            codeBtn.textContent = '重新获取';
+          } else {
+            codeBtn.textContent = `${left}s 后重发`;
+          }
+        }, 1000);
+      } catch (err) {
+        showErr(err.message || '验证码发送失败');
+        codeBtn.disabled = false;
+        codeBtn.textContent = '获取验证码';
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.hidden = true;
+      const email = emailInput.value.trim();
+      const code = codeInput.value.trim();
+      if (!email) {
+        showErr('请填写邮箱');
+        emailInput.focus();
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        showErr('请输入 6 位验证码');
+        codeInput.focus();
+        return;
+      }
+      submitBtn.disabled = true;
+      const original = submitBtn.innerHTML;
+      submitBtn.innerHTML = '<span class="spinner light"></span><span>保存中…</span>';
+      try {
+        const res = await api('/api/me/email', { method: 'POST', body: { email, code } });
+        ctxArg.state.user = res.user;
+        closeModal();
+        toast('邮箱已绑定', 'success');
+        if (typeof ctx.updateSidebarUser === 'function') ctx.updateSidebarUser();
+        if (typeof ctx.refreshMe === 'function') ctx.refreshMe();
+        ctx.navigate('#/me?tab=' + tab);
+      } catch (err) {
+        showErr(err.message);
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = original;
+      }
+    });
+
+    setTimeout(() => emailInput.focus(), 120);
+  }
+
   return {
     html,
     mount(page) {
@@ -571,6 +689,8 @@ export async function renderMe(ctxArg, query = {}) {
       });
       const pwdBtn = page.querySelector('#me-password');
       if (pwdBtn) pwdBtn.addEventListener('click', openPasswordModal);
+      const emailBtn = page.querySelector('#me-email');
+      if (emailBtn) emailBtn.addEventListener('click', openEmailModal);
 
       const checkinBtn = page.querySelector('#me-checkin');
       if (checkinBtn) {
