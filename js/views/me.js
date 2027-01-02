@@ -551,7 +551,7 @@ export async function renderMe(ctxArg, query = {}) {
       try {
         const res = await api('/api/feedback/mine', { silent: true });
         const rows = res.feedback || [];
-        const open = (res.counts && res.counts.open) || 0;
+        const open = rows.filter((f) => f.status === 'open').length;
         countLabel.textContent = rows.length ? `(${open ? open + ' 条待处理 / ' : ''}${rows.length})` : '';
         items.innerHTML = rows.map(fbItemHtml).join('');
         empty.hidden = rows.length > 0;
