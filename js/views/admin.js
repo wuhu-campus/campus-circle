@@ -104,7 +104,7 @@ function feedbackRowHtml(f) {
   if (f.status !== 'open') actions.push(`<button class="btn btn-ghost btn-sm" data-fb-id="${escapeHtml(f.id)}" data-fb-status="open">${icon('refresh')}<span>重新打开</span></button>`);
   return `<article class="fb-admin-row" data-fb-row="${escapeHtml(f.id)}">
     <div class="fb-item-head">
-      <a class="fb-who" href="#/user/${escapeHtml(f.userId)}">${avatarHtml(who, 'sm')}<span>${escapeHtml(who.nickname)}</span></a>
+      <a class="fb-who" href="#/user/${escapeHtml(f.user?.id || '')}">${avatarHtml(who, 'sm')}<span>${escapeHtml(who.nickname)}</span></a>
       <span class="fb-cat">${escapeHtml(f.categoryLabel || '其他')}</span>
       <span class="fb-status fb-${escapeHtml(f.status)}">${escapeHtml(st)}</span>
       <span class="fb-time">${escapeHtml(fmtRelative(f.createdAt))}</span>
