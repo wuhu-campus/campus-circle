@@ -39,11 +39,11 @@ export const GAME_META = {
   intlchess: { title: '国际象棋', emoji: '♞', tone: '#2563eb', capacity: 2 },
   gomoku: { title: '五子棋', emoji: '⚫', tone: '#0ea5e9', capacity: 2 },
   doudizhu: { title: '斗地主', emoji: '🃏', tone: '#16a34a', capacity: 3 },
-  guandan: { title: '掼蛋', emoji: '🀄', tone: '#0d9488', capacity: 4 },
+  guandan: { title: '掼蛋', emoji: '♠️', tone: '#0d9488', capacity: 4 },
   tangping: { title: '躺平发育', emoji: '🛏️', tone: '#6366f1', capacity: 4 },
   werewolf: { title: '狼人杀', emoji: '🐺', tone: '#8b5cf6', capacity: 12 },
-  avalon: { title: '阿瓦隆', emoji: '🗡️', tone: '#ec4899', capacity: 10 },
-  sanguosha: { title: '三国杀', emoji: '🀄', tone: '#ef4444', capacity: 8 },
+  avalon: { title: '阿瓦隆', emoji: '🏰', tone: '#ec4899', capacity: 10 },
+  sanguosha: { title: '三国杀', emoji: '⚔️', tone: '#ef4444', capacity: 8 },
 };
 
 export const GAME_ORDER = ['chess', 'intlchess', 'gomoku', 'doudizhu', 'guandan', 'tangping', 'werewolf', 'avalon', 'sanguosha'];

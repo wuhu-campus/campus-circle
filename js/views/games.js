@@ -113,7 +113,7 @@ const GAME_CARDS = [
   {
     id: 'guandan',
     title: '掼蛋',
-    emoji: '🀄',
+    emoji: '♠️',
     tone: '#0d9488',
     playable: true,
     desc: '四人两副牌 108 张，与对家搭档对抗对手；支持单人 + 3 AI 或四人联机，空位由 AI 补齐，含级牌、逢人配与升级。',
@@ -153,7 +153,7 @@ const GAME_CARDS = [
   {
     id: 'avalon',
     title: '阿瓦隆',
-    emoji: '🗡️',
+    emoji: '🏰',
     tone: '#ec4899',
     playable: false,
     desc: '5-10 人阵营发牌，内置任务人数表、角色视野提示与主持人身份总览；支持线下传阅或真人开房私发身份（不提供人机）。',
@@ -166,7 +166,7 @@ const GAME_CARDS = [
   {
     id: 'sanguosha',
     title: '三国杀',
-    emoji: '🀄',
+    emoji: '⚔️',
     tone: '#ef4444',
     playable: false,
     desc: '4-8 人身份局，自动分配主公 / 忠臣 / 反贼 / 内奸，可选随机标准包武将；支持线下传阅或真人开房私发身份（不提供人机）。',
