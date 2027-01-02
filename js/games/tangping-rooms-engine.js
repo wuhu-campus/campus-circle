@@ -94,9 +94,18 @@ export function doorUpgradeCost(level) {
 export function bedUpgradeCost(level) {
   return 60 * level;
 }
-// 房门被攻破后可以在准备阶段花金币重新装门（比升级便宜，回复过半血量）
+// 房门被攻破后可以在准备阶段花金币重新装门：代价比升级更贵（1.5 倍，破门要付学费），只回复过半数血量
 export function doorRebuildCost(level) {
-  return Math.round(doorUpgradeCost(level) * 0.8);
+  return Math.round(doorUpgradeCost(level) * 1.5);
+}
+
+// 谁的金币能看见：合作模式全队公开；竞争（含单人 vs AI）只公开「自己」那一间
+export function goldVisible(state, room) {
+  if (!state || state.coop) return true;
+  const humans = state.rooms.filter((r) => !r.isAI);
+  if (!humans.length) return !room.isAI;
+  const me = humans.reduce((a, b) => ((a.playerIdx ?? 0) <= (b.playerIdx ?? 0) ? a : b));
+  return room.playerIdx === me.playerIdx;
 }
 
 // 当前这一轮猎梦该有的身板（画面与 HUD 都读这里）
@@ -343,11 +352,30 @@ function spawnBoss(state, room, lane) {
     flash: 0,
     healTimer: 0,
   }];
-  addFloat(state, `第 ${state.night} 轮 · 猎梦下来了`, W / 2, 104, '#c4b5fd');
+  addFloat(state, `第 ${state.night} 轮 · 猎梦下来了 · 目标 ${roomLabel(state, room)}`, W / 2, 104, '#c4b5fd');
 }
+
 
 function nextAliveRoom(state) {
   return state.rooms.find((r) => r.alive) || null;
+}
+
+function aliveRooms(state) {
+  return (state.rooms || []).filter((r) => r && r.alive);
+}
+
+function roomLabel(state, room) {
+  const i = state.rooms.indexOf(room);
+  return (i >= 0 ? `${i + 1} 号房` : '房间');
+}
+
+// 猎梦每轮挑一间房咬：不再永远盯着 1 号房，谁的床都可能被砸（尽量不连着咬同一间）
+function pickBossRoom(state, excludeId = null) {
+  const alive = aliveRooms(state);
+  if (!alive.length) return null;
+  const pool = (alive.length > 1 && excludeId != null) ? alive.filter((r) => r.id !== excludeId) : alive;
+  const list = pool.length ? pool : alive;
+  return list[Math.floor(Math.random() * list.length)];
 }
 
 // ---------- 开局走廊：30 秒内自己走到房门上床 ----------
@@ -499,7 +527,7 @@ function updateCorridor(state, dt, hooks) {
 }
 
 function startFirstWave(state, hooks) {
-  const first = nextAliveRoom(state);
+  const first = pickBossRoom(state);
   if (!first) {
     endGame(state, 'lose', hooks);
     return;
@@ -555,10 +583,9 @@ function healBoss(state, boss, dt, hooks) {
   boss.healTimer = Math.max(0, boss.healTimer - dt);
   boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * boss.healRate * dt);
   if (boss.healTimer > 0 || boss.hp < boss.maxHp - 0.5) return;
-  // 血回满：轮次 +1，数值抬一档，换到下一间还活着的房再下来
+  // 血回满：轮次 +1，数值抬一档，换到另一间还活着的房再下来（每轮换房，谁都得守）
   state.night += 1;
-  const current = state.rooms[boss.roomId];
-  const room = current && current.alive ? current : nextAliveRoom(state);
+  const room = pickBossRoom(state, boss.roomId);
   if (!room) {
     endGame(state, 'lose', hooks);
     return;
@@ -584,7 +611,7 @@ function healBoss(state, boss, dt, hooks) {
   boss.state = 'lane';
   boss.atkTimer = 0.6;
   boss.flash = 0;
-  addFloat(state, `第 ${state.night} 轮 · 猎梦又下来了`, W / 2, 104, '#c4b5fd');
+  addFloat(state, `第 ${state.night} 轮 · 猎梦下来了 · 目标 ${roomLabel(state, room)}`, W / 2, 104, '#c4b5fd');
 }
 
 function bossSlowFactor(state, boss) {
@@ -856,10 +883,10 @@ export function applyTangpingAction(state, action) {
     const cost = doorUpgradeCost(room.doorLevel);
     if (room.gold < cost) return { ok: false, message: `${pre}金币不足，升级房门需要 ${cost} 金币` };
     room.gold -= cost;
-    const oldMax = doorMaxHp(room.doorLevel);
     room.doorLevel += 1;
-    room.doorHp = Math.min(doorMaxHp(room.doorLevel), room.doorHp + (doorMaxHp(room.doorLevel) - oldMax));
-    addFloat(state, `房门 Lv.${room.doorLevel}`, room.geom.doorX, room.geom.doorY - 24, '#fbbf24');
+    // 升级 = 换上一扇新门：血量直接回满（不再只补新旧上限的差额）
+    room.doorHp = doorMaxHp(room.doorLevel);
+    addFloat(state, `房门 Lv.${room.doorLevel} · 满血`, room.geom.doorX, room.geom.doorY - 24, '#86efac');
     return { ok: true };
   }
   if (act === 'rebuild-door') {
@@ -971,13 +998,14 @@ export function rulesHtml() {
   return `<ul class="rules-list">
     <li><b>开局走廊 30 秒：</b>开局所有人都在走廊里，30 秒内用 WASD（2 号位用方向键）或直接点地板，把自己的小人走到任意一间空房的门口再往里走一步就算上床——房间自己选，谁先躺下这间房就归谁（同一间房只能躺一个人）；到 30 秒还没躺下的人，会被自动塞进自己小人当时所在的那间房。</li>
     <li><b>躺下才产币：</b>上床之后床才开始吐金币，也就是说谁先挑到房间、躺下，谁就多攒几十块——抢在别人前面躺好是实打实的优势。</li>
-    <li><b>唯一的猎梦：</b>不管几间房，全场只有一只猎梦。它一间房一间房地砸门、啃床，谁的床被拆谁就出局；所有床都被拆才算失败。</li>
+    <li><b>唯一的猎梦：</b>不管几间房，全场只有一只猎梦。它一间房一间房地砸门、啃床，谁的床被拆谁就出局；所有床都被拆才算失败。每回满血再下来时会换一间房下手，不会一直死盯 1 号房——谁的床都可能被砸，屏幕上方会打出这一轮的目标房。</li>
     <li><b>掉血就跑：</b>猎梦的血被打到 18% 就爬回顶部裂隙回血，回满之后更厚更凶地再下来一轮，轮次没有上限——不会再「撑过 6 夜」就结束。</li>
     <li><b>怎么赢：</b>把它打死才算全队胜利。它撤退的路上还能继续打，火力够猛就能在它爬到裂隙前把最后一截血打光。</li>
     <li><b>击退奖励：</b>每把它打退一轮，每间还在的房都会进一笔「击退奖励」，门也顺手修 12%，轮次越靠后给得越多。</li>
     <li><b>躺平产币：</b>每张床都会持续自动吐出金币，产出的金币只归这张床的主人花；升级床能同时提高产币速度和床的血量上限。</li>
+    <li><b>床位归属：</b>每张床头上都有归属牌——👤 真人 / 🤖 AI + 名字 + 该房颜色；开局走廊里空床写「空床 · 可抢」，谁先躺进去就归谁。竞争模式下只显示自己那间房的金币，别人的金币数被打码，合作模式才全队公开。</li>
     <li><b>建造：</b>房间地板整块铺满方格，床固定占掉最下面一排中间的两格，其余每一格都能建塔；门外通道不能建。点击任意一格再选「炮台」或「减速塔」：炮台自动攻击射程内的猎梦，减速塔持续拖慢范围内的猎梦。</li>
-    <li><b>升级 / 拆卸：</b>点击已有建筑的建造位可以升级，也可以点「拆卸」卖掉它，返还 60% 已投入金币（含升级花费）。下方按钮升级房门（提高门的血量）和床。建筑最高 5 级，门和床最高 8 级。</li>
+    <li><b>升级 / 拆卸：</b>点击已有建筑的建造位可以升级，也可以点「拆卸」卖掉它，返还 60% 已投入金币（含升级花费）。下方按钮升级房门（换一扇更大的新门，血量直接回满）和床。门被砸破后只能「重装房门」，重装比升级贵一半、只回 55% 血——别让门破了。建筑最高 5 级，门和床最高 8 级。</li>
     <li><b>一起打：</b>猎梦站在哪间房门口，就由那间房扛；谁的炮台够得到都能开火，隔壁房的火力也能帮上忙。</li>
     <li><b>玩法：</b>线下同屏由 1~2 位真人共用一台设备（其余房间由 AI 室友补），各守一间房；人机模式里 AI 室友会自己建塔升级；联机模式由房主控制暂停、重开与难度。</li>
   </ul>`;
