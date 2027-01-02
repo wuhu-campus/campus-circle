@@ -290,7 +290,7 @@ export async function renderAdmin(ctxArg, query = {}) {
         try {
           const res = await api(`/api/admin/feedback/${id}/status`, { method: 'POST', body: { status, note } });
           const idx = feedbackItems.indexOf(item);
-          if (idx >= 0 && res.feedback) feedbackItems[idx] = { ...item, ...res.feedback };
+          if (idx >= 0 && res.feedback) feedbackItems[idx] = { ...item, ...res.feedback, user: item.user };
           if (res.counts) feedbackCounts = res.counts;
           toast(`已标记为${FB_STATUS_LABEL[status] || '处理'}`, 'success');
           renderFeedback();
