@@ -133,68 +133,83 @@ export function slotHalf(slot) {
   return ((slot && slot.r) || 26) + 6;
 }
 
+/**
+ * 房间地板铺成方格网：
+ * - 门内地面整块铺满方格，格子数按房间净宽自适应（窄房格子略小，宽房格子略大）；
+ * - 床固定占最下面一排中间的两格（`bedCells` 这两格不生成建造位，被床本身盖住）；
+ * - 其余每一格都是建造位，格内点哪都能建造/升级。
+ */
+export function floorPlan(left, right, innerTop, innerBottom) {
+  const x0 = left + 16;
+  const x1 = right - 16;
+  const y0 = innerTop + 24;      // 让开房门血条/门牌那一带
+  const y1 = innerBottom - 26;   // 底部留给床血条与门牌
+  const spanW = Math.max(96, x1 - x0);
+  const spanH = Math.max(72, y1 - y0);
+  const target = Math.max(38, Math.min(52, Math.round(spanW / 4)));
+  const cols = Math.max(2, Math.floor(spanW / target));
+  const rows = Math.max(2, Math.floor(spanH / target));
+  const cell = Math.min(spanW / cols, spanH / rows);
+  const gx = x0 + (spanW - cell * cols) / 2;
+  const gy = y0 + (spanH - cell * rows) / 2;
+  const bedRow = rows - 1;
+  const bedC0 = Math.max(0, Math.floor(cols / 2) - 1);
+  const bedC1 = Math.min(cols - 1, bedC0 + 1);
+  const r = Math.max(12, cell / 2 - 6);
+  const slots = [];
+  let id = 0;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (row === bedRow && (col === bedC0 || col === bedC1)) continue;  // 被床占掉的两格
+      id += 1;
+      slots.push({ id, x: gx + cell * (col + 0.5), y: gy + cell * (row + 0.5), r, col, row });
+    }
+  }
+  return {
+    cols, rows, cell, gx, gy,
+    slots,
+    bedRow, bedC0, bedC1,
+    bedCells: [{ col: bedC0, row: bedRow }, { col: bedC1, row: bedRow }],
+    bedX: gx + cell * ((bedC0 + bedC1 + 1) / 2),
+    bedY: gy + cell * (bedRow + 0.5),
+    bedW: cell * 2,
+    bedTop: gy + cell * bedRow,
+    bedBottom: gy + cell * (bedRow + 1),
+  };
+}
+
 export function roomGeometry(index, count = 1) {
   const n = Math.max(1, Math.min(MAX_ROOMS, Math.round(count) || 1));
   if (n === 1) {
+    // 单房：地板铺在两侧墙之间（整块房间地面），同样铺满方格
+    const plan = floorPlan(40, W - 40, DOOR_Y + 12, 492);
     return {
       index: 0, count: 1, colW: W, cx: DOOR_X, left: 40, right: W - 40,
       doorX: DOOR_X, doorY: DOOR_Y, doorW: 92,
-      bedX: BED_X, bedY: BED_Y, bedW: 164,
+      bedX: plan.bedX, bedY: plan.bedY, bedW: plan.bedW,
+      bedTop: plan.bedTop, bedBottom: plan.bedBottom,
       laneX: DOOR_X, laneW: 68, funnel: true, lanes: [LANE_L, LANE_R], joinY: JOIN_Y,
-      slots: SLOTS.map((s) => ({ id: s.id, x: s.x, y: s.y, r: 26 })),
+      innerTop: DOOR_Y + 12,
+      slots: plan.slots,
+      grid: plan,
     };
   }
   const colW = W / n;
   const cx = colW * (index + 0.5);
-  const r = colW < 240 ? 20 : 24;
   const doorY = 292;
-  const innerTop = doorY + 10;   // 地板起点（与绘制一致）
-  const innerBottom = 494;
-  const wide = colW > 300;
-  let bedY;
-  let bedW;
-  let bedTop;
-  let bedBottom;
-  let slots;
-  if (wide) {
-    // 两房：床居中，四个建造位贴着床左右两侧竖排
-    bedW = Math.min(190, colW - 56);
-    bedY = 404;
-    bedTop = bedY + 2 - 55 * (bedW / 200);
-    bedBottom = bedY + 2 + 55 * (bedW / 200);
-    const dx = Math.min(colW / 2 - r - 8, bedW / 2 + r + 10);
-    slots = [
-      { id: 1, x: cx - dx, y: 392, r },
-      { id: 2, x: cx + dx, y: 392, r },
-      { id: 3, x: cx - dx, y: 458, r },
-      { id: 4, x: cx + dx, y: 458, r },
-    ];
-  } else {
-    // 三/四房：床上一排 + 床下一排；床的尺寸按剩下的净空反推，保证四个位都在门内地板上
-    const topY = innerTop + r + 4;
-    const bottomY = innerBottom - r - 4;
-    bedTop = topY + r + 8;
-    bedBottom = bottomY - r - 8;
-    const bedH = Math.max(56, bedBottom - bedTop);
-    bedW = Math.min(190, colW - 40, Math.round((bedH * 200) / 110));
-    bedY = Math.round((bedTop + bedBottom) / 2) - 2;
-    bedTop = bedY + 2 - 55 * (bedW / 200);
-    bedBottom = bedY + 2 + 55 * (bedW / 200);
-    const dx = Math.min(colW / 2 - r - 8, 72);
-    slots = [
-      { id: 1, x: cx - dx, y: topY, r },
-      { id: 2, x: cx + dx, y: topY, r },
-      { id: 3, x: cx - dx, y: bottomY, r },
-      { id: 4, x: cx + dx, y: bottomY, r },
-    ];
-  }
+  const innerTop = doorY + 12;
+  const left = index * colW + 7;
+  const right = (index + 1) * colW - 7;
+  const plan = floorPlan(left, right, innerTop, 492);
   return {
-    index, count: n, colW, cx, left: index * colW + 7, right: (index + 1) * colW - 7,
+    index, count: n, colW, cx, left, right,
     doorX: cx, doorY, doorW: Math.min(132, Math.round(colW * 0.5)),
-    bedX: cx, bedY, bedW,
-    bedTop, bedBottom, innerTop: doorY + 12,
+    bedX: plan.bedX, bedY: plan.bedY, bedW: plan.bedW,
+    bedTop: plan.bedTop, bedBottom: plan.bedBottom,
+    innerTop,
     laneX: cx, laneW: Math.min(288, colW - 56), funnel: false, lanes: [cx], joinY: doorY,
-    slots,
+    slots: plan.slots,
+    grid: plan,
   };
 }
 
@@ -901,7 +916,7 @@ export function rulesHtml() {
     <li><b>怎么赢：</b>把它打死才算全队胜利。它撤退的路上还能继续打，火力够猛就能在它爬到裂隙前把最后一截血打光。</li>
     <li><b>击退奖励：</b>每把它打退一轮，每间还在的房都会进一笔「击退奖励」，门也顺手修 12%，轮次越靠后给得越多。</li>
     <li><b>躺平产币：</b>每张床都会持续自动吐出金币，产出的金币只归这张床的主人花；升级床能同时提高产币速度和床的血量上限。</li>
-    <li><b>建造：</b>建造位都在自己房间的地板内侧，门外通道不能建塔。点击方格建造位再选「炮台」或「减速塔」：炮台自动攻击射程内的猎梦，减速塔持续拖慢范围内的猎梦。</li>
+    <li><b>建造：</b>房间地板整块铺满方格，床固定占掉最下面一排中间的两格，其余每一格都能建塔；门外通道不能建。点击任意一格再选「炮台」或「减速塔」：炮台自动攻击射程内的猎梦，减速塔持续拖慢范围内的猎梦。</li>
     <li><b>升级 / 拆卸：</b>点击已有建筑的建造位可以升级，也可以点「拆卸」卖掉它，返还 60% 已投入金币（含升级花费）。下方按钮升级房门（提高门的血量）和床。建筑最高 5 级，门和床最高 8 级。</li>
     <li><b>一起打：</b>猎梦站在哪间房门口，就由那间房扛；谁的炮台够得到都能开火，隔壁房的火力也能帮上忙。</li>
     <li><b>玩法：</b>线下同屏由 1~2 位真人共用一台设备（其余房间由 AI 室友补），各守一间房；人机模式里 AI 室友会自己建塔升级；联机模式由房主控制暂停、重开与难度。</li>
