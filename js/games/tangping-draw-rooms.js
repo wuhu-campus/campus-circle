@@ -155,21 +155,26 @@ function drawRoomBody(ctx, state, room) {
     label(ctx, '门破了', geom.doorX, geom.doorY + 26 * sd, '#f87171', 10);
   }
 
-  // 床（emoji 版：🛏️ + 😴）—— 固定占地板最下面一排中间的两格
+  // 床（emoji 版：🛏️ + 😴）—— 固定占地板最下面一排中间的两格，按两格的长宽压扁铺进去
   const bedMax = bedMaxHp(room.bedLevel);
   const bRatio = Math.max(0, room.bedHp / bedMax);
   const cell = geom.grid ? geom.grid.cell : 58;
-  const bedSize = Math.max(44, Math.round(cell * 1.62));
-  drawEmojiBed(ctx, geom.bedX, geom.bedY, geom.bedW, {
+  const bedSize = Math.max(52, geom.bedW * 0.99);
+  const bedSquash = Math.max(0.42, Math.min(0.85, (cell * 1.1) / (bedSize * 0.95)));
+  ctx.save();
+  ctx.translate(geom.bedX, geom.bedY);
+  ctx.scale(1, bedSquash);
+  drawEmojiBed(ctx, 0, 0, bedSize, {
     size: bedSize,
     time: t,
-    sleeperSize: Math.max(14, Math.round(bedSize * 0.22)),
+    sleeperSize: Math.max(13, Math.round(bedSize * 0.2)),
     sleepers: corridor ? [] : undefined,
     coin: true,
-    coinX: geom.bedX + bedSize * 0.4,
-    coinY: geom.bedY - bedSize * 0.44,
-    coinSize: Math.max(11, Math.round(bedSize * 0.15)),
+    coinX: bedSize * 0.4,
+    coinY: -bedSize * 0.62,
+    coinSize: Math.max(11, Math.round(bedSize * 0.14)),
   });
+  ctx.restore();
   drawBar(ctx, geom.bedX - geom.bedW * 0.45, geom.bedBottom + 5, geom.bedW * 0.9, 6, bRatio, {
     low: bRatio <= 0.25, mid: bRatio <= 0.5,
   });

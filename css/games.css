@@ -1,3 +1,4 @@
+/* 2027-01-02 deploy-retry */
 /* ==========================================================================
    桌游扩展：扑克牌公共样式 + 斗地主 + 掼蛋 + 躺平发育
    依赖 styles.css / qq-theme.css 中的语义变量，深浅主题与 QQ 皮肤通用
@@ -1043,13 +1044,22 @@ body.is-game-fs .main {
   will-change: auto !important;
 }
 /* 全屏后按屏高放大棋盘/牌桌，别让中间留一大片空白 */
-body.is-game-fs .gm-board-wrap { max-width: min(72vh, 100%); }
-body.is-game-fs .xq-board-wrap { max-width: min(64vh, 100%); }
+body.is-game-fs .gm-board-wrap { max-width: min(62vh, 100%); }
+body.is-game-fs .xq-board-wrap { max-width: min(56vh, 100%); }
 body.is-game-fs .gm-layout,
 body.is-game-fs .xq-layout { align-items: start; }
 body.is-game-fs .xq-log { max-height: min(46vh, 460px); }
 body.is-game-fs .gm-side > *,
 body.is-game-fs .xq-side > * { max-height: none; }
+/* 牌桌页右侧「规则/提示/记录」栏在全屏时独立滚动，别把整页顶出屏幕 */
+body.is-game-fs .ddz-side,
+body.is-game-fs .gd-side,
+body.is-game-fs .tp-side {
+  max-height: calc(100vh - 108px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
 .game-shell-loading {
   display: flex;
   align-items: center;
@@ -2579,6 +2589,7 @@ html[data-mode="dark"] .ht-slot.is-built { color: #a5b4fc; }
   .oc-hint { width: 100%; max-width: none; text-align: right; }
 }
 
+
 /* 躺平发育 · 开局走廊：建造面板里的走位提示 */
 .tp-corridor-hint {
   display: flex;
@@ -2591,3 +2602,98 @@ html[data-mode="dark"] .ht-slot.is-built { color: #a5b4fc; }
 }
 .tp-corridor-hint b { font-size: 13px; color: #e2e8f0; }
 .tp-corridor-hint span { font-size: 12px; line-height: 1.55; color: #94a3b8; }
+/* ===== 2027-01-01 点击稳定性：hover 不再改变元素几何位置 =====
+   原先一批按钮/卡片在 :hover 上做 translateY(-1 ~ -6px)。指针停在按钮下沿时会出现
+   「hover 抬起 → 指针落到按钮外 → hover 消失 → 回落 → 再次 hover」的往复抖动，
+   按下那一瞬间元素正在移动，pointerdown 与 pointerup 落到不同元素上，click 就丢了，
+   手感就是「点一下没反应，要点两下」。这里把所有 hover 位移归零，
+   改用描边/阴影/亮度做反馈；按下用 brightness 立即变暗。 */
+.ddz-hand .pc-card:not(.locked):hover,
+.ddz-hand .pc-card.selected:hover,
+.gd-hand .pc-card:not(.locked):hover,
+.gd-hand .pc-card.selected:hover,
+.game-mode-card:hover,
+.games-lobby-banner:hover,
+.games-lobby-chip:hover,
+.games-lobby-room:hover,
+.tp-count-btn:hover,
+.tp-mode-btn:hover,
+.tp-diff-btn:hover,
+.tp-pchip:hover,
+.tp-item-card:hover:not(:disabled),
+.ht-upg:hover:not(:disabled),
+.rs-fab:hover,
+.games-card:hover,
+.games-card.is-playable:hover {
+  transform: none !important;
+}
+
+/* 扑克牌悬停的「抬起」改用阴影与描边表达，不再移动牌本身：选牌落点更稳 */
+.ddz-hand .pc-card:not(.locked):hover,
+.gd-hand .pc-card:not(.locked):hover {
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.22);
+  border-color: rgba(99, 102, 241, 0.55);
+}
+
+/* 棋盘格的棋子悬停缩放同样会让落点偏移，一起归零 */
+.ic-sq:hover .ic-piece,
+.xq-cell:hover .xq-piece,
+.gm-cell:not(.has-black):not(.has-white):hover .gm-stone {
+  transform: none !important;
+}
+
+/* 按下即时反馈：只变亮度，不位移、不缩放（缩放同样会让边缘像素移出指针） */
+.btn:active, .btn:active:hover,
+.game-mode-card:active,
+.tp-count-btn:active,
+.tp-mode-btn:active,
+.tp-diff-btn:active,
+.tp-item-card:active:not(:disabled),
+.ht-upg:active:not(:disabled),
+.gm-mode:active,
+.ai-diff:active {
+  transform: none !important;
+  filter: brightness(0.94);
+}
+
+/* 触屏：去掉双击缩放带来的 300ms 点击延迟与点击高亮块 */
+button, .btn, a, [role="button"], .card, .pc-card, .gm-cell, .xq-cell, .ic-sq, .gm-mode, .ai-diff {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 躺平发育 · 房间数据板：每间房一张卡，金币/产币/门/床同步显示，点卡切房 */
+.tp-team { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; }
+.tp-tcard {
+  flex: 1 1 0; min-width: 112px; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+  padding: 7px 9px 8px; border-radius: 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface-2);
+  transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+.tp-tcard:hover { transform: translateY(-1px); }
+.tp-tcard.active { border-color: #3b82f6; box-shadow: 0 0 0 1.5px rgba(59,130,246,.4); }
+.tp-tcard.dead { opacity: .55; }
+.tp-tcard-top { display: flex; align-items: center; gap: 5px; }
+.tp-tcard-top i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tp-tcard-top b { font-size: 12.5px; font-weight: 800; color: var(--text); }
+.tp-tcard-seat { margin-left: auto; font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 999px; background: rgba(59,130,246,.12); color: #2563eb; }
+.tp-tcard-seat.ai { background: rgba(148,163,184,.18); color: #64748b; }
+.tp-tcard-ok { font-style: normal; font-size: 10px; font-weight: 800; color: #16a34a; }
+.tp-tcard-wait { font-style: normal; font-size: 10px; font-weight: 800; color: #d97706; }
+.tp-tcard-out { font-style: normal; font-size: 10px; font-weight: 800; color: #dc2626; }
+.tp-tcard-gold { display: flex; align-items: baseline; gap: 5px; font-size: 17px; font-weight: 800; color: #d97706; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tp-tcard-gold small { font-size: 10px; font-weight: 700; color: var(--text-3); }
+.tp-tcard-bars { display: flex; gap: 4px; margin-top: 1px; }
+.tp-tbar { flex: 1; height: 4px; border-radius: 999px; background: rgba(148,163,184,.28); overflow: hidden; }
+.tp-tbar i { display: block; height: 100%; border-radius: 999px; transition: width .2s linear; }
+.tp-tbar.door i { background: linear-gradient(90deg,#38bdf8,#0ea5e9); }
+.tp-tbar.bed i { background: linear-gradient(90deg,#fbbf24,#f59e0b); }
+.tp-tcard-sub { font-size: 10px; color: var(--text-3); font-variant-numeric: tabular-nums; letter-spacing: -.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-tcard-sub i { font-style: normal; opacity: .5; margin: 0 3px; }
+html[data-mode="dark"] .tp-tcard { border-color: rgba(148,163,184,.28); }
+html[data-mode="dark"] .tp-tcard-gold { color: #fbbf24; }
+@media (max-width: 720px) {
+  .tp-team { gap: 5px; }
+  .tp-tcard { flex: 1 1 108px; min-width: 0; padding: 6px 7px 7px; }
+  .tp-tcard-gold { font-size: 15px; }
+  .tp-tcard-sub { font-size: 9.5px; }
+}
