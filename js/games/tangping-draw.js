@@ -316,12 +316,14 @@ function slotSprite(selected, occupied) {
   const key = `slot:${selected ? 1 : 0}:${occupied ? 1 : 0}`;
   return sprite(key, 72, 72, (g) => {
     const S = 72;
-    const x0 = 2, y0 = 2, d = S - 4, x1 = x0 + d, y1 = y0 + d;
-    const rad = 9;
+    // 画到贴图边上：格子边长就是地板格的边长，相邻格子严丝合缝地拼成一张方格网，
+    // 不再留 2px 内缩 + 大圆角（那样每格之间都会出现肉眼可见的缝，看着不规整）
+    const x0 = 0.5, y0 = 0.5, d = S - 1, x1 = x0 + d, y1 = y0 + d;
+    const rad = 4;
     // 格子底面（地板上的空地）
     g.fillStyle = occupied
       ? grad(g, 0, y0, 0, y1, [[0, 'rgba(20,32,52,0.95)'], [1, 'rgba(10,18,32,0.95)']])
-      : grad(g, 0, y0, 0, y1, [[0, 'rgba(37,55,84,0.55)'], [1, 'rgba(17,28,47,0.5)']]);
+      : grad(g, 0, y0, 0, y1, [[0, 'rgba(37,55,84,0.5)'], [1, 'rgba(17,28,47,0.46)']]);
     rrPath(g, x0, y0, d, d, rad);
     g.fill();
     // 方格：4×4 细分线
@@ -329,30 +331,18 @@ function slotSprite(selected, occupied) {
     g.lineWidth = 1;
     for (let i = 1; i < 4; i++) {
       const vx = x0 + (d * i) / 4;
-      g.beginPath(); g.moveTo(vx, y0 + 4); g.lineTo(vx, y1 - 4); g.stroke();
+      g.beginPath(); g.moveTo(vx, y0 + 3); g.lineTo(vx, y1 - 3); g.stroke();
       const hy = y0 + (d * i) / 4;
-      g.beginPath(); g.moveTo(x0 + 4, hy); g.lineTo(x1 - 4, hy); g.stroke();
+      g.beginPath(); g.moveTo(x0 + 3, hy); g.lineTo(x1 - 3, hy); g.stroke();
     }
-    // 虚线边
-    g.setLineDash([7, 5]);
-    g.lineWidth = selected ? 2.6 : 1.8;
-    g.strokeStyle = selected ? '#60a5fa' : (occupied ? 'rgba(148,163,184,0.45)' : 'rgba(147,197,253,0.6)');
+    // 边线：细实线（虚线边框由房间整体那层方格网画，逐格再描虚线会出现双线）
+    g.lineWidth = selected ? 2.2 : 1;
+    g.strokeStyle = selected ? '#60a5fa' : (occupied ? 'rgba(148,163,184,0.34)' : 'rgba(147,197,253,0.22)');
     rrPath(g, x0 + 0.5, y0 + 0.5, d - 1, d - 1, rad);
     g.stroke();
-    g.setLineDash([]);
-    // 四角锚点
-    g.strokeStyle = selected ? 'rgba(147,197,253,0.95)' : 'rgba(148,163,184,0.6)';
-    g.lineWidth = 2.6;
-    g.lineCap = 'round';
-    const L = 10;
-    for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
-      g.beginPath();
-      g.moveTo(ax + sx * L, ay); g.lineTo(ax, ay); g.lineTo(ax, ay + sy * L);
-      g.stroke();
-    }
     if (selected) {
       g.fillStyle = rg(g, S / 2, S / 2, d * 0.34, d * 0.62, [[0, 'rgba(96,165,250,0)'], [1, 'rgba(96,165,250,0.26)']]);
-      rrPath(g, x0 - 2, y0 - 2, d + 4, d + 4, rad + 2);
+      rrPath(g, -1, -1, d + 2, d + 2, rad + 2);
       g.fill();
     }
   });

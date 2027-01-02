@@ -140,21 +140,32 @@ export function slotHalf(slot) {
  * - 其余每一格都是建造位，格内点哪都能建造/升级。
  */
 export function floorPlan(left, right, innerTop, innerBottom) {
-  const x0 = left + 16;
-  const x1 = right - 16;
-  const y0 = innerTop + 24;      // 让开房门血条/门牌那一带
-  const y1 = innerBottom - 26;   // 底部留给床血条与门牌
+  const x0 = Math.round(left + 16);
+  const x1 = Math.round(right - 16);
+  const y0 = Math.round(innerTop + 24);      // 让开房门血条/门牌那一带
+  const y1 = Math.round(innerBottom - 26);   // 底部留给床血条与门牌
   const spanW = Math.max(96, x1 - x0);
   const spanH = Math.max(72, y1 - y0);
   const target = Math.max(38, Math.min(52, Math.round(spanW / 4)));
-  const cols = Math.max(2, Math.floor(spanW / target));
-  const rows = Math.max(2, Math.floor(spanH / target));
-  const cell = Math.min(spanW / cols, spanH / rows);
-  const gx = x0 + (spanW - cell * cols) / 2;
-  const gy = y0 + (spanH - cell * rows) / 2;
+
+  // 格子的两个硬约束（决定「规整」）：
+  //  1) 边长取「偶数整数」：格子严丝合缝、格中心不落在半像素上，家具正好压在格线上；
+  //  2) 列数取「偶数」：正中一条格线就是房间中轴 —— 床正好占中轴两侧的两格（床居中），
+  //     房门也以这条中轴为中心（宽度 = 一格），和上方走廊、猛鬼通道对齐。
+  let cols = Math.max(2, Math.floor(spanW / target));
+  if (cols % 2 === 1) cols += 1;
+  const rowsGuess = Math.max(2, Math.floor(spanH / target));
+  let cell = Math.max(24, Math.floor(Math.min(spanW / cols, spanH / rowsGuess) / 2) * 2);
+  while (cols > 2 && cols * cell > spanW) cell -= 2;   // 别超宽
+  let rows = Math.max(2, Math.floor(spanH / cell));
+  cell = Math.max(24, Math.floor(cell / 2) * 2);
+  while (rows > 2 && rows * cell > spanH) rows -= 1;
+  const gx = x0 + Math.floor((spanW - cell * cols) / 2);
+  const gy = y0 + Math.floor((spanH - cell * rows) / 2);
+
   const bedRow = rows - 1;
-  const bedC0 = Math.max(0, Math.floor(cols / 2) - 1);
-  const bedC1 = Math.min(cols - 1, bedC0 + 1);
+  const bedC0 = Math.max(0, cols / 2 - 1);            // 正中两格 = 床
+  const bedC1 = bedC0 + 1;
   const r = Math.max(12, cell / 2 - 6);
   const slots = [];
   let id = 0;
@@ -169,8 +180,10 @@ export function floorPlan(left, right, innerTop, innerBottom) {
     cols, rows, cell, gx, gy,
     slots,
     bedRow, bedC0, bedC1,
+    // 门中心 = 房间中轴（正中那条格线），门宽正好一格；床正好压在这条线两侧的两格里
+    doorCx: gx + (cell * cols) / 2,
     bedCells: [{ col: bedC0, row: bedRow }, { col: bedC1, row: bedRow }],
-    bedX: gx + cell * ((bedC0 + bedC1 + 1) / 2),
+    bedX: gx + cell * (bedC0 + 1),
     bedY: gy + cell * (bedRow + 0.5),
     bedW: cell * 2,
     bedTop: gy + cell * bedRow,
@@ -185,7 +198,7 @@ export function roomGeometry(index, count = 1) {
     const plan = floorPlan(40, W - 40, DOOR_Y + 12, 492);
     return {
       index: 0, count: 1, colW: W, cx: DOOR_X, left: 40, right: W - 40,
-      doorX: DOOR_X, doorY: DOOR_Y, doorW: 92,
+      doorX: plan.doorCx, doorY: DOOR_Y, doorW: plan.cell,
       bedX: plan.bedX, bedY: plan.bedY, bedW: plan.bedW,
       bedTop: plan.bedTop, bedBottom: plan.bedBottom,
       laneX: DOOR_X, laneW: 68, funnel: true, lanes: [LANE_L, LANE_R], joinY: JOIN_Y,
@@ -198,12 +211,13 @@ export function roomGeometry(index, count = 1) {
   const cx = colW * (index + 0.5);
   const doorY = 292;
   const innerTop = doorY + 12;
-  const left = index * colW + 7;
-  const right = (index + 1) * colW - 7;
+  const left = Math.round(index * colW + 7);
+  const right = Math.round((index + 1) * colW - 7);
   const plan = floorPlan(left, right, innerTop, 492);
   return {
     index, count: n, colW, cx, left, right,
-    doorX: cx, doorY, doorW: Math.min(132, Math.round(colW * 0.5)),
+    // 门开在中轴上：中心 = 正中那条格线，宽度 = 一格，和上方走廊/猛鬼通道对齐
+    doorX: plan.doorCx, doorY, doorW: plan.cell,
     bedX: plan.bedX, bedY: plan.bedY, bedW: plan.bedW,
     bedTop: plan.bedTop, bedBottom: plan.bedBottom,
     innerTop,

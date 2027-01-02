@@ -127,6 +127,38 @@ function multiBg(count) {
 }
 
 // ---------- 单个房间 ----------
+function paintGrid(ctx, geom, active) {
+  const g = geom.grid;
+  if (!g) return;
+  const { gx, gy, cell, cols, rows } = g;
+  const gw = cell * cols;
+  const gh = cell * rows;
+  ctx.save();
+  // 整张方格网只画一次：横竖格线都是连续的一根，不会因为逐格描边而出现双线
+  ctx.strokeStyle = active ? 'rgba(147,197,253,0.30)' : 'rgba(147,197,253,0.20)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  for (let c = 1; c < cols; c++) {
+    const x = gx + c * cell + 0.5;
+    ctx.moveTo(x, gy);
+    ctx.lineTo(x, gy + gh);
+  }
+  for (let r = 1; r < rows; r++) {
+    const y = gy + r * cell + 0.5;
+    ctx.moveTo(gx, y);
+    ctx.lineTo(gx + gw, y);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 外框实线，把整块方格收齐
+  ctx.strokeStyle = active ? 'rgba(147,197,253,0.5)' : 'rgba(147,197,253,0.32)';
+  ctx.lineWidth = 1.4;
+  rrPath(ctx, gx + 0.5, gy + 0.5, gw - 1, gh - 1, 6);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawRoomBody(ctx, state, room) {
   const geom = room.geom;
   const t = state.time || 0;
@@ -137,6 +169,9 @@ function drawRoomBody(ctx, state, room) {
   ctx.globalAlpha = active ? 0.55 : 0.28;
   ctx.fillRect(geom.left + 9, H - 12, geom.colW - 18, 3);
   ctx.globalAlpha = 1;
+
+  // 地板方格网先铺好，门/床/炮台都落在这张网的格子里
+  paintGrid(ctx, geom, active);
 
   // 门：简约的一格宽横条，铺在墙线上（宽度=地板一格的宽度，高度按贴图原比例）
   const doorMax = doorMaxHp(room.doorLevel);
@@ -158,12 +193,12 @@ function drawRoomBody(ctx, state, room) {
   }
 
   // 床（emoji 版：🛏️ + 😴）—— 固定占地板最下面一排中间的两格；
-  // 床体按两格的长宽压扁铺进去，但床上的人（😴）保持原比例，不能再被一起压成饼
+  // 床的宽高严格等于「两格 × 一格」，左右边正好压在格线上；床上的人（😴）保持原比例
   const bedMax = bedMaxHp(room.bedLevel);
   const bRatio = Math.max(0, room.bedHp / bedMax);
-  const bedSize = Math.max(52, geom.bedW * 0.88);
-  const bedFlat = Math.max(0.66, Math.min(0.88, (cell * 1.15) / (bedSize * 0.95)));
-  const sleeperSize = Math.max(18, Math.round(bedSize * 0.3));
+  const bedSize = geom.bedW;                                   // = 2 * cell
+  const bedFlat = Math.max(0.42, Math.min(0.92, (cell * 1.04) / (bedSize * 0.86)));
+  const sleeperSize = Math.max(18, Math.round(cell * 0.44));
   drawEmojiBed(ctx, geom.bedX, geom.bedY, bedSize, {
     size: bedSize,
     flat: bedFlat,
@@ -172,8 +207,8 @@ function drawRoomBody(ctx, state, room) {
     sleepers: corridor ? [] : [{ x: geom.bedX - bedSize * 0.27, y: geom.bedY - bedSize * 0.02 }],
     coin: true,
     coinX: geom.bedX + bedSize * 0.4,
-    coinY: geom.bedY - bedSize * 0.5,
-    coinSize: Math.max(11, Math.round(bedSize * 0.14)),
+    coinY: geom.bedY - bedSize * 0.42,
+    coinSize: Math.max(11, Math.round(cell * 0.18)),
   });
   drawBar(ctx, geom.bedX - geom.bedW * 0.45, geom.bedBottom + 5, geom.bedW * 0.9, 6, bRatio, {
     low: bRatio <= 0.25, mid: bRatio <= 0.5,
