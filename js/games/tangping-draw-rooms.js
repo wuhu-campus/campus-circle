@@ -130,7 +130,6 @@ function multiBg(count) {
 function drawRoomBody(ctx, state, room) {
   const geom = room.geom;
   const t = state.time || 0;
-  const sd = geom.doorW / 96;      // 门贴图缩放
   const active = state.activeRoom === room.id;
 
   // 自己的房：底部一条彩色地脚线
@@ -144,7 +143,11 @@ function drawRoomBody(ctx, state, room) {
   const dRatio = Math.max(0, room.doorHp / doorMax);
   const dTier = dRatio > 0.75 ? 0 : dRatio > 0.45 ? 1 : dRatio > 0.18 ? 2 : 3;
   const dSpr = room.doorHp > 0 ? doorSprite(dTier) : doorBrokenSprite();
-  blitAt(ctx, dSpr, geom.doorX, geom.doorY - 4, dSpr.w * sd, dSpr.h * sd);
+  // 门贴图是正视图（78×96）：按底边压在墙线上，等比缩放，别拉成扁条
+  const doorW = Math.max(74, Math.min(104, Math.round(geom.doorW * 0.78)));
+  const doorH = Math.round((doorW * dSpr.h) / dSpr.w);
+  const sd = doorW / 96;           // 血条/门牌按门宽等比缩放
+  blitAt(ctx, dSpr, geom.doorX, geom.doorY + 2 - doorH / 2, doorW, doorH);
   const corridor = state.phase === 'corridor';
   if (room.doorHp > 0 && !corridor) {
     drawBar(ctx, geom.doorX - 52 * sd, geom.doorY + 13 * sd, 104 * sd, 6 * sd, dRatio, {
@@ -155,26 +158,25 @@ function drawRoomBody(ctx, state, room) {
     label(ctx, '门破了', geom.doorX, geom.doorY + 26 * sd, '#f87171', 10);
   }
 
-  // 床（emoji 版：🛏️ + 😴）—— 固定占地板最下面一排中间的两格，按两格的长宽压扁铺进去
+  // 床（emoji 版：🛏️ + 😴）—— 固定占地板最下面一排中间的两格；
+  // 床体按两格的长宽压扁铺进去，但床上的人（😴）保持原比例，不能再被一起压成饼
   const bedMax = bedMaxHp(room.bedLevel);
   const bRatio = Math.max(0, room.bedHp / bedMax);
   const cell = geom.grid ? geom.grid.cell : 58;
-  const bedSize = Math.max(52, geom.bedW * 0.99);
-  const bedSquash = Math.max(0.42, Math.min(0.85, (cell * 1.1) / (bedSize * 0.95)));
-  ctx.save();
-  ctx.translate(geom.bedX, geom.bedY);
-  ctx.scale(1, bedSquash);
-  drawEmojiBed(ctx, 0, 0, bedSize, {
+  const bedSize = Math.max(52, geom.bedW * 0.88);
+  const bedFlat = Math.max(0.66, Math.min(0.88, (cell * 1.15) / (bedSize * 0.95)));
+  const sleeperSize = Math.max(18, Math.round(bedSize * 0.3));
+  drawEmojiBed(ctx, geom.bedX, geom.bedY, bedSize, {
     size: bedSize,
+    flat: bedFlat,
     time: t,
-    sleeperSize: Math.max(13, Math.round(bedSize * 0.2)),
-    sleepers: corridor ? [] : undefined,
+    sleeperSize,
+    sleepers: corridor ? [] : [{ x: geom.bedX - bedSize * 0.27, y: geom.bedY - bedSize * 0.02 }],
     coin: true,
-    coinX: bedSize * 0.4,
-    coinY: -bedSize * 0.62,
+    coinX: geom.bedX + bedSize * 0.4,
+    coinY: geom.bedY - bedSize * 0.5,
     coinSize: Math.max(11, Math.round(bedSize * 0.14)),
   });
-  ctx.restore();
   drawBar(ctx, geom.bedX - geom.bedW * 0.45, geom.bedBottom + 5, geom.bedW * 0.9, 6, bRatio, {
     low: bRatio <= 0.25, mid: bRatio <= 0.5,
   });
@@ -300,36 +302,89 @@ function drawSleeper(ctx, room, s, t, isMine) {
   const bob = Math.sin(t * 8 + (s.step || 0)) * (s.bump > 0 ? 1.2 : 2.2);
   const x = s.x;
   const y = s.y + bob;
+  const skin = '#fde3c8';
+  const line = 'rgba(2,6,23,0.55)';
+
   // 影子
   ctx.fillStyle = 'rgba(2,6,23,0.45)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 16, 11, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 19, 10, 3.6, 0, 0, Math.PI * 2);
   ctx.fill();
-  // 睡衣身体
+
+  // 两条腿
+  ctx.fillStyle = '#c7a07a';
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1;
+  const legSwing = Math.sin(t * 8 + (s.step || 0)) * 1.6;
+  for (const dir of [-1, 1]) {
+    rrPath(ctx, x + dir * 4 - 2.4, y + 12 + (dir > 0 ? legSwing : -legSwing) * 0.4, 4.8, 7, 2.2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 睡衣身体（略呈梯形，肩比腰宽一点）
   ctx.fillStyle = room.color;
-  rrPath(ctx, x - 8, y - 2, 16, 18, 6);
+  rrPath(ctx, x - 7, y - 2, 14, 15, 5.5);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(2,6,23,0.5)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1.1;
   ctx.stroke();
+  // 衣领
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  rrPath(ctx, x - 3.4, y - 1.2, 6.8, 2.6, 1.3);
+  ctx.fill();
+  // 睡衣扣子
+  ctx.fillStyle = 'rgba(15,23,42,0.28)';
+  for (let i = 0; i < 2; i++) {
+    ctx.beginPath();
+    ctx.arc(x, y + 4 + i * 4.6, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 两条胳膊（跟着走路轻微摆）
+  const armSwing = Math.sin(t * 8 + (s.step || 0) + 1.2) * 1.4;
+  ctx.fillStyle = room.color;
+  for (const dir of [-1, 1]) {
+    rrPath(ctx, x + dir * 8.6 - 2, y + 1 + (dir > 0 ? armSwing : -armSwing), 4, 8.4, 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   // 头
-  ctx.fillStyle = '#fde3c8';
+  ctx.fillStyle = skin;
   ctx.beginPath();
-  ctx.arc(x, y - 10, 7, 0, Math.PI * 2);
+  ctx.arc(x, y - 9, 6.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(2,6,23,0.45)';
+  ctx.strokeStyle = line;
+  ctx.lineWidth = 1.1;
   ctx.stroke();
-  // 头发
+  // 头发（额前留一撮刘海）
   ctx.fillStyle = '#1e293b';
   ctx.beginPath();
-  ctx.arc(x, y - 12, 7, Math.PI * 1.06, Math.PI * 1.94);
+  ctx.arc(x, y - 10.4, 6.3, Math.PI * 1.02, Math.PI * 1.98);
   ctx.fill();
-  // 自己的小人：脚下光圈 + 门牌箭头
+  ctx.beginPath();
+  ctx.arc(x - 1.6, y - 12.4, 3.2, Math.PI * 0.9, Math.PI * 2.05);
+  ctx.fill();
+  // 眼睛 + 嘴
+  ctx.fillStyle = '#0f172a';
+  for (const dir of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(x + dir * 2.1, y - 8.6, 0.85, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(15,23,42,0.75)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(x, y - 6.4, 1.6, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.stroke();
+
+  // 自己的小人：脚下光圈
   if (isMine) {
     ctx.strokeStyle = 'rgba(96,165,250,0.85)';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(x, y + 17, 14, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 19, 13, 5.4, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 }
@@ -386,9 +441,7 @@ export function drawCorridor(ctx, state) {
   ctx.lineTo(W, ceilY);
   ctx.stroke();
 
-  // 走廊尽头的墙 + 每间房的门
-  const doorDh = 46;
-  const doorDy = wallY - doorDh + 2;   // 门底压在地面线上
+  // 走廊尽头的墙 + 每间房的门（门贴图按「正视图」站在墙角，底边压在地面线上）
   ctx.fillStyle = 'rgba(4,7,14,0.96)';
   ctx.fillRect(0, wallY, W, H - wallY);
   ctx.fillStyle = grad(ctx, 0, wallY, 0, H, [[0, '#0d1626'], [1, '#070c16']]);
@@ -404,43 +457,31 @@ export function drawCorridor(ctx, state) {
     const geom = room.geom;
     const mine = !room.isAI;
     const sleeping = room.sleeper && room.sleeper.inBed;
-    const dw = Math.max(78, Math.min(geom.doorW, 118));
-    const dx = geom.doorX - dw / 2;
+    const dw = Math.max(84, Math.min(geom.doorW, 112));
+    const dSpr = room.doorHp > 0 ? doorSprite(0) : doorBrokenSprite();
+    const dh = Math.round((dw * dSpr.h) / dSpr.w);
+    const doorBase = wallY + 2;              // 门底压在走廊尽头的地面线上
+    const doorTop = doorBase - dh;
 
-    // 门洞
-    ctx.fillStyle = 'rgba(2,6,23,0.88)';
-    rrPath(ctx, dx - 5, doorDy - 6, dw + 10, doorDh + 10, 6);
-    ctx.fill();
-    // 门板（自己的房：门缝里透出床灯）
-    ctx.fillStyle = mine ? '#25314a' : '#161f30';
-    rrPath(ctx, dx, doorDy, dw, doorDh, 5);
-    ctx.fill();
-    ctx.strokeStyle = mine ? room.color : 'rgba(148,163,184,0.32)';
-    ctx.lineWidth = mine ? 2.4 : 1.4;
-    ctx.stroke();
+    // 自己的房：门框外一圈脉动光圈，提示「就进这扇门」
     if (mine) {
       const pulse = 0.3 + 0.3 * Math.sin(t * 3.2);
       ctx.strokeStyle = `rgba(96,165,250,${(0.45 + pulse * 0.5).toFixed(2)})`;
-      ctx.lineWidth = 3.4;
-      rrPath(ctx, dx - 7, doorDy - 8, dw + 14, doorDh + 14, 8);
+      ctx.lineWidth = 3;
+      rrPath(ctx, geom.doorX - dw / 2 - 9, doorTop - 11, dw + 18, dh + 20, 10);
       ctx.stroke();
-      // 门缝里的暖光
-      ctx.fillStyle = `rgba(253,224,71,${(0.10 + pulse * 0.12).toFixed(2)})`;
-      rrPath(ctx, dx + 3, doorDy + doorDh - 6, dw - 6, 5, 2.5);
-      ctx.fill();
     }
+    blitAt(ctx, dSpr, geom.doorX, doorBase - dh / 2, dw, dh);
+
     // 门楣上的房号牌
+    const plateY = doorTop - 13;
     ctx.fillStyle = mine ? room.color : 'rgba(51,65,85,0.95)';
-    rrPath(ctx, geom.doorX - 25, doorDy - 18, 50, 15, 7);
+    rrPath(ctx, geom.doorX - 25, plateY - 8, 50, 15, 7);
     ctx.fill();
-    label(ctx, `${room.name}房`, geom.doorX, doorDy - 10, mine ? '#0b1220' : '#cbd5e1', 10);
-    if (mine) {
-      label(ctx, '你的门', geom.doorX, doorDy + doorDh / 2 + 1, '#bfdbfe', 10);
-    } else {
-      label(ctx, 'AI', geom.doorX, doorDy + doorDh / 2 + 1, '#94a3b8', 10);
-    }
+    label(ctx, `${room.name}房`, geom.doorX, plateY, mine ? '#0b1220' : '#cbd5e1', 10);
+    label(ctx, mine ? '你的门' : 'AI', geom.doorX, doorBase - dh * 0.42, mine ? '#fde68a' : '#94a3b8', 10);
     // 门后（房间里）的一行提示
-    label(ctx, sleeping ? '🌙 已经躺下了' : '🛏️ 床在里面', geom.doorX, Math.min(H - 16, doorDy + doorDh + 30),
+    label(ctx, sleeping ? '🌙 已经躺下了' : '🛏️ 床在里面', geom.doorX, Math.min(H - 16, doorBase + 30),
       sleeping ? '#86efac' : 'rgba(148,163,184,0.75)', 10);
   }
 

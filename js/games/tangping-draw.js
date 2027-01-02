@@ -516,18 +516,31 @@ function slowSprite(level) {
 
 function doorSprite(tier) {
   // tier: 0 完好 1 裂纹 2 破损 3 濒碎
-  return sprite(`door:${tier}`, 104, 34, (g) => {
-    const w = 96, h = 26, x = 4, y = 4;
-    // 门套阴影
-    g.fillStyle = 'rgba(2,6,23,0.55)';
-    rrPath(g, x - 3, y - 3, w + 6, h + 7, 6);
-    g.fill();
-    // 石门套
-    g.fillStyle = grad(g, x, y, x, y + h, [[0, '#7c4416'], [1, '#3f1c07']]);
-    rrPath(g, x - 2, y - 2, w + 4, h + 4, 5);
+  // 贴图是「正视图」的门板：78 宽 × 96 高，绘制时按底边对齐墙线，别再用 3:1 的扁条
+  return sprite(`door:${tier}`, 78, 96, (g) => {
+    const x = 6, y = 6, w = 66, h = 84;
+
+    // 门洞投影
+    g.fillStyle = 'rgba(2,6,23,0.62)';
+    rrPath(g, x - 5, y - 5, w + 10, h + 11, 8);
     g.fill();
 
-    // 单扇木门（整块门板）
+    // 石质门套
+    g.fillStyle = grad(g, 0, y - 4, 0, y + h + 4, [[0, '#8a5a26'], [0.55, '#6b431c'], [1, '#391d09']]);
+    rrPath(g, x - 4, y - 4, w + 8, h + 8, 7);
+    g.fill();
+    g.strokeStyle = 'rgba(18,10,4,0.85)';
+    g.lineWidth = 1;
+    g.stroke();
+
+    // 门楣（横梁）
+    g.fillStyle = grad(g, x - 6, y - 11, x + w + 6, y - 11, [[0, '#9a6528'], [1, '#5c3410']]);
+    rrPath(g, x - 6, y - 11, w + 12, 10, 3);
+    g.fill();
+    g.strokeStyle = 'rgba(18,10,4,0.8)';
+    g.stroke();
+
+    // 门板
     g.fillStyle = grad(g, x, y, x, y + h, [[0, '#c4761d'], [0.5, '#9a4a10'], [1, '#6d3208']]);
     rrPath(g, x, y, w, h, 3.5);
     g.fill();
@@ -535,63 +548,66 @@ function doorSprite(tier) {
     g.lineWidth = 1.2;
     g.stroke();
 
-    // 竖向木纹
-    g.strokeStyle = 'rgba(69,26,3,0.30)';
-    g.lineWidth = 0.7;
-    for (let i = 1; i < 8; i++) {
-      const px = x + (w / 8) * i;
+    // 竖向木纹（门是立着的，纹路要上下走）
+    g.strokeStyle = 'rgba(69,26,3,0.28)';
+    g.lineWidth = 0.8;
+    for (let i = 1; i < 7; i++) {
+      const px = x + (w / 7) * i;
       g.beginPath();
-      g.moveTo(px, y + 1.5);
-      g.lineTo(px + (i % 2 ? 0.6 : -0.6), y + h - 1.5);
+      g.moveTo(px, y + 1.6);
+      g.lineTo(px + (i % 2 ? 0.7 : -0.7), y + h - 1.6);
       g.stroke();
     }
 
     // 两块内凹门板
-    for (const [py, ph] of [[y + 3.5, h * 0.4], [y + h * 0.55, h * 0.38]]) {
-      g.fillStyle = 'rgba(55,24,5,0.28)';
-      rrPath(g, x + 9, py, w - 18, ph, 2.5);
+    for (const [py, ph] of [[y + 10, h * 0.4], [y + h * 0.56, h * 0.3]]) {
+      g.fillStyle = 'rgba(55,24,5,0.26)';
+      rrPath(g, x + 8, py, w - 16, ph, 3);
       g.fill();
-      g.strokeStyle = 'rgba(255,214,150,0.16)';
+      g.strokeStyle = 'rgba(255,214,150,0.18)';
       g.lineWidth = 0.9;
-      rrPath(g, x + 9, py, w - 18, ph, 2.5);
+      rrPath(g, x + 8, py, w - 16, ph, 3);
       g.stroke();
     }
 
     // 上下铁箍
     g.fillStyle = 'rgba(71,85,105,0.92)';
-    g.fillRect(x + 4, y + 2.2, w - 8, 2.4);
-    g.fillRect(x + 4, y + h - 4.6, w - 8, 2.4);
+    g.fillRect(x + 3, y + 4, w - 6, 3);
+    g.fillRect(x + 3, y + h - 7, w - 6, 3);
     g.fillStyle = 'rgba(226,232,240,0.55)';
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 4; k++) {
       g.beginPath();
-      g.arc(x + 10 + k * 18, y + 3.4, 0.85, 0, Math.PI * 2);
+      g.arc(x + 10 + k * 15, y + 5.5, 0.85, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.arc(x + 10 + k * 15, y + h - 5.5, 0.85, 0, Math.PI * 2);
       g.fill();
     }
 
     // 左侧合页（三枚）
     g.fillStyle = 'rgba(100,116,139,0.95)';
     for (let i = 0; i < 3; i++) {
-      rrPath(g, x + 0.5, y + 4 + i * 7.5, 4.2, 3.6, 1.2);
+      rrPath(g, x - 1, y + 10 + i * 28, 5, 6, 1.4);
       g.fill();
     }
 
     // 右侧把手 + 锁片
     g.fillStyle = '#b98a2e';
-    rrPath(g, x + w - 15, y + h / 2 - 1.4, 11, 2.8, 1.4);
+    rrPath(g, x + w - 12, y + h * 0.5 - 1.5, 9, 3, 1.5);
     g.fill();
     g.fillStyle = '#fbbf24';
     g.beginPath();
-    g.arc(x + w - 6.5, y + h / 2, 2.6, 0, Math.PI * 2);
+    g.arc(x + w - 6.5, y + h * 0.5, 2.4, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = 'rgba(255,255,255,0.5)';
     g.beginPath();
-    g.arc(x + w - 7.4, y + h / 2 - 0.9, 0.95, 0, Math.PI * 2);
+    g.arc(x + w - 7.2, y + h * 0.5 - 0.8, 0.9, 0, Math.PI * 2);
     g.fill();
 
     // 猫眼
     g.fillStyle = 'rgba(15,23,42,0.85)';
     g.beginPath();
-    g.arc(x + w * 0.72, y + h * 0.34, 1.1, 0, Math.PI * 2);
+    g.arc(x + w * 0.5, y + 18, 1.2, 0, Math.PI * 2);
     g.fill();
 
     // 裂纹 / 破损
@@ -599,59 +615,59 @@ function doorSprite(tier) {
       g.strokeStyle = 'rgba(10,8,7,0.72)';
       g.lineWidth = 1.1;
       g.beginPath();
-      g.moveTo(x + 20, y + 5);
-      g.lineTo(x + 27, y + 12);
-      g.lineTo(x + 22, y + 18);
+      g.moveTo(x + 14, y + 8);
+      g.lineTo(x + 20, y + 20);
+      g.lineTo(x + 14, y + 30);
       g.stroke();
       g.beginPath();
-      g.moveTo(x + 68, y + 4.5);
-      g.lineTo(x + 62, y + 11.5);
-      g.lineTo(x + 66, y + 17);
+      g.moveTo(x + 52, y + 6);
+      g.lineTo(x + 46, y + 18);
+      g.lineTo(x + 52, y + 28);
       g.stroke();
     }
     if (tier >= 2) {
       g.fillStyle = 'rgba(10,8,7,0.66)';
       g.beginPath();
-      g.moveTo(x + 42, y + 4);
-      g.lineTo(x + 55, y + 9.5);
-      g.lineTo(x + 49, y + 17.5);
-      g.lineTo(x + 39, y + 12);
+      g.moveTo(x + 28, y + 6);
+      g.lineTo(x + 42, y + 16);
+      g.lineTo(x + 34, y + 26);
+      g.lineTo(x + 22, y + 14);
       g.closePath();
       g.fill();
       g.strokeStyle = 'rgba(10,8,7,0.8)';
       g.lineWidth = 1;
       g.beginPath();
-      g.moveTo(x + 55, y + 9.5); g.lineTo(x + 66, y + 6.5);
-      g.moveTo(x + 49, y + 17.5); g.lineTo(x + 43, y + 23);
+      g.moveTo(x + 42, y + 16); g.lineTo(x + 54, y + 10);
+      g.moveTo(x + 34, y + 26); g.lineTo(x + 30, y + 40);
       g.stroke();
-      // 破口透出的光
+      // 破口透出的灯光
       g.fillStyle = 'rgba(251,191,36,0.32)';
       g.beginPath();
-      g.moveTo(x + 44, y + 5);
-      g.lineTo(x + 52, y + 9);
-      g.lineTo(x + 46, y + 15);
+      g.moveTo(x + 29, y + 8);
+      g.lineTo(x + 39, y + 15);
+      g.lineTo(x + 31, y + 24);
       g.closePath();
       g.fill();
     }
     if (tier >= 3) {
       g.fillStyle = 'rgba(0,0,0,0.55)';
       g.beginPath();
-      g.moveTo(x + 22, y + 2.5);
-      g.lineTo(x + 33, y + 12.5);
-      g.lineTo(x + 23, y + 23.5);
-      g.lineTo(x + 13, y + 12.5);
+      g.moveTo(x + 12, y + 8);
+      g.lineTo(x + 24, y + 24);
+      g.lineTo(x + 12, y + 40);
+      g.lineTo(x + 4, y + 22);
       g.closePath();
       g.fill();
       g.fillStyle = 'rgba(248,113,113,0.5)';
       g.beginPath();
-      g.arc(x + 58, y + 12, 4.6, 0, Math.PI * 2);
+      g.arc(x + 50, y + 60, 4.4, 0, Math.PI * 2);
       g.fill();
       // 门板下缘豁口
       g.fillStyle = 'rgba(6,10,18,0.85)';
       g.beginPath();
-      g.moveTo(x + 74, y + h);
-      g.lineTo(x + 86, y + h - 7);
-      g.lineTo(x + 90, y + h);
+      g.moveTo(x + w - 16, y + h);
+      g.lineTo(x + w - 4, y + h - 16);
+      g.lineTo(x + w, y + h);
       g.closePath();
       g.fill();
     }
@@ -659,48 +675,53 @@ function doorSprite(tier) {
 }
 
 function doorBrokenSprite() {
-  return sprite('doorbroken', 116, 44, (g) => {
+  // 破门：同样是 78 宽 × 96 高的正视图，中间只剩门洞和残板
+  return sprite('doorbroken', 78, 96, (g) => {
+    const x = 6, y = 6, w = 66, h = 84;
     // 门洞：里面是卧室的暖光
     g.fillStyle = '#07101f';
-    rrPath(g, 8, 6, 100, 30, 5);
+    rrPath(g, x - 2, y - 2, w + 4, h + 4, 6);
     g.fill();
-    g.fillStyle = rg(g, 58, 26, 2, 44, [[0, 'rgba(251,191,36,0.55)'], [0.6, 'rgba(180,83,9,0.16)'], [1, 'rgba(120,53,15,0)']]);
-    rrPath(g, 8, 6, 100, 30, 5);
+    g.fillStyle = rg(g, x + w / 2, y + h * 0.72, 3, 78, [[0, 'rgba(251,191,36,0.55)'], [0.55, 'rgba(180,83,9,0.18)'], [1, 'rgba(120,53,15,0)']]);
+    rrPath(g, x - 2, y - 2, w + 4, h + 4, 6);
     g.fill();
 
-    // 残留门套（石质）
-    g.fillStyle = grad(g, 0, 0, 0, 40, [[0, '#334155'], [1, '#0f172a']]);
-    rrPath(g, 2, 2, 13, 38, 4);
+    // 残留门套（石质）：左右立柱 + 断掉的门楣
+    g.fillStyle = grad(g, 0, y - 6, 0, y + h + 6, [[0, '#334155'], [1, '#0f172a']]);
+    rrPath(g, x - 5, y - 4, 9, h + 8, 4);
     g.fill();
-    rrPath(g, 101, 2, 13, 38, 4);
+    rrPath(g, x + w - 4, y - 4, 9, h + 8, 4);
     g.fill();
-    g.strokeStyle = 'rgba(148,163,184,0.32)';
+    rrPath(g, x - 5, y - 8, w * 0.42, 8, 3);
+    g.fill();
+    rrPath(g, x + w * 0.62, y - 8, w * 0.42 + 5, 8, 3);
+    g.fill();
+    g.strokeStyle = 'rgba(148,163,184,0.3)';
     g.lineWidth = 1.1;
     g.stroke();
 
-    // 单扇门板从左侧合页上斜挂着（门板没完全掉）
+    // 门板从左侧合页上斜挂着（没完全掉）
     g.save();
-    g.translate(10, 6);
-    g.rotate(0.42);
-    g.fillStyle = grad(g, 0, 0, 0, 26, [[0, '#a4530f'], [1, '#6a3008']]);
-    rrPath(g, 0, 0, 14, 26, 2.5);
+    g.translate(x - 1, y + 6);
+    g.rotate(0.34);
+    g.fillStyle = grad(g, 0, 0, 0, 34, [[0, '#a4530f'], [1, '#6a3008']]);
+    rrPath(g, 0, 0, 18, 34, 3);
     g.fill();
     g.strokeStyle = 'rgba(38,18,6,0.85)';
     g.lineWidth = 1;
     g.stroke();
-    // 合页
     g.fillStyle = 'rgba(100,116,139,0.95)';
-    g.fillRect(1, 3, 4, 3);
-    g.fillRect(1, 12, 4, 3);
+    g.fillRect(2, 4, 5, 4);
+    g.fillRect(2, 16, 5, 4);
     g.restore();
 
     // 门轴铆片
     g.fillStyle = 'rgba(100,116,139,0.9)';
-    g.fillRect(9, 9, 7, 3);
+    g.fillRect(x + 4, y + 8, 8, 3.6);
 
     // 断裂的木条从右上侧垂下
     g.fillStyle = '#78350f';
-    for (const [bx, by, bw, bh, rot] of [[90, 7, 5, 18, -0.28], [96, 6, 4, 24, -0.16], [22, 26, 9, 4, 0.5]]) {
+    for (const [bx, by, bw, bh, rot] of [[x + 42, y + 4, 6, 26, -0.24], [x + 50, y + 3, 5, 34, -0.12], [x + 22, y + 66, 11, 5, 0.5]]) {
       g.save();
       g.translate(bx, by);
       g.rotate(rot);
@@ -710,7 +731,8 @@ function doorBrokenSprite() {
 
     // 地上散落的木屑
     g.fillStyle = '#92400e';
-    for (const [bx, by, bw, bh, rot] of [[28, 35, 13, 3, -0.18], [46, 39, 10, 3, 0.12], [70, 34, 12, 2.6, -0.1], [60, 41, 7, 2.4, 0.3]]) {
+    for (const [bx, by, bw, bh, rot] of [[x + 16, y + h - 8, 14, 4, -0.18], [x + 34, y + h - 3, 11, 3.4, 0.12],
+      [x + 48, y + h - 12, 13, 3.2, -0.1], [x + 40, y + h + 2, 8, 3, 0.3]]) {
       g.save();
       g.translate(bx, by);
       g.rotate(rot);
@@ -911,16 +933,28 @@ export function drawEmojiBed(ctx, cx, cy, w, opts = {}) {
   const size = Math.max(46, opts.size || w * 0.9);
   const alpha = opts.alpha == null ? 1 : opts.alpha;
   const t = opts.time || 0;
+  // flat：只把「床」压扁（多房版要把床塞进两格地板），床上的人（😴）保持原来比例，别跟着被压成饼
+  const flat = Math.max(0.35, Math.min(1, opts.flat == null ? 1 : opts.flat));
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = rg(ctx, cx, cy + size * 0.3, size * 0.2, size * 0.6, [[0, 'rgba(2,6,23,0.45)'], [1, 'rgba(2,6,23,0)']]);
+  ctx.fillStyle = rg(ctx, cx, cy + size * 0.3 * flat, size * 0.2, size * 0.6 * flat,
+    [[0, 'rgba(2,6,23,0.45)'], [1, 'rgba(2,6,23,0)']]);
   ctx.beginPath();
-  ctx.ellipse(cx, cy + size * 0.3, size * 0.52, size * 0.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + size * 0.3 * flat, size * 0.52, size * 0.2 * flat, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  emojiGlyph(ctx, '🛏️', cx, cy, size, alpha);
+  if (flat < 0.999) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, flat);
+    ctx.translate(-cx, -cy);
+    emojiGlyph(ctx, '🛏️', cx, cy, size, alpha);
+    ctx.restore();
+  } else {
+    emojiGlyph(ctx, '🛏️', cx, cy, size, alpha);
+  }
   const sleeperSize = opts.sleeperSize || size * 0.2;
-  const sleepers = opts.sleepers || [{ x: cx - w * 0.27, y: cy + size * 0.03 }];
+  const sleepers = opts.sleepers || [{ x: cx - w * 0.27, y: cy + size * 0.03 - (1 - flat) * size * 0.16 }];
   for (const s of sleepers) emojiGlyph(ctx, '😴', s.x, s.y, sleeperSize, alpha);
   if (opts.zz === true && sleepers.length) {
     const head = sleepers[0];
@@ -1206,7 +1240,10 @@ function drawRoom(ctx, state) {
   const ratio = Math.max(0, state.doorHp / doorMax);
   const tier = ratio > 0.75 ? 0 : ratio > 0.45 ? 1 : ratio > 0.18 ? 2 : 3;
   const spr = state.doorHp > 0 ? doorSprite(tier) : doorBrokenSprite();
-  blitAt(ctx, spr, DOOR_X, DOOR_Y - 4, spr.w, spr.h);
+  // 门贴图是正视图（78×96），按底边压在墙线上画，宽度固定，高度按原比例，不再拉成扁条
+  const doorW = 92;
+  const doorH = Math.round((doorW * spr.h) / spr.w);
+  blitAt(ctx, spr, DOOR_X, DOOR_Y + 2 - doorH / 2, doorW, doorH);
 
   // 门血条（贴在门下方）
   if (state.doorHp > 0) {
