@@ -12,7 +12,7 @@
   <title>芜湖一中校园圈</title>
   <!-- 发版标识：与 sw.js 的 BUILD 保持一致。回访时 Service Worker 靠它判断
        本地缓存的这份 HTML 能不能直接拿来秒开，发版后自动改走网络。 -->
-  <meta name="cc-build" content="20270103b">
+  <meta name="cc-build" content="20270103c">
   <link rel="icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/icons/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -21,11 +21,38 @@
   <link rel="dns-prefetch" href="https://jgplogdkqglnntiwixio.supabase.co">
   <!-- 静态资源走 jsDelivr（2027-01-02）：github.io 跨境 HTTP/1.1 实测一个 200KB CSS 要 15 秒以上
        （还常被截断），同机 jsDelivr 1.5 秒拉完（HTTP/2 + brotli + 边缘节点，带 CORS）。
-       HTML 本体仍在 github.io，所以 Service Worker 照样能管同源缓存；CDN 资源的缓存由 sw.js 托管
-       （CACHE 版本一跳就整体换新，安装新 SW 时会自动 purge 对应 CDN 文件）。
-       每条资源都留了一份「CDN 失败 → 同源 github.io」的 onerror 兜底。 -->
+       地址按「发版标签」固定版本（@rel-xxx，内容永不变，不会被 CDN 旧缓存卡住）。
+       HTML 本体仍在 github.io，CDN 资源的缓存由 sw.js 托管。
+       CDN 偶发被掐连接（实测首次打开时 jsdelivr 会 ERR_CONNECTION_CLOSED）：
+       每条资源都走「cdn.jsdelivr.net → gcore.jsdelivr.net（另一条线路）→ 同源 github.io」三级兜底。 -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+  <link rel="dns-prefetch" href="https://gcore.jsdelivr.net">
+  <script>
+    // CDN 三级兜底：cdn.jsdelivr.net → gcore.jsdelivr.net → 同源 github.io（路径不变）
+    (function () {
+      var RE = /^https:\/\/(cdn\.jsdelivr\.net|gcore\.jsdelivr\.net)\/(gh\/wuhu-campus\/campus-circle@[^\/]+\/)(.+)$/;
+      function nextUrl(cur) {
+        var m = (cur || '').match(RE);
+        if (!m) return null;
+        if (m[1] === 'cdn.jsdelivr.net') return 'https://gcore.jsdelivr.net/' + m[2] + m[3];
+        return 'https://wuhu-campus.github.io/campus-circle/' + m[3];
+      }
+      window.__ccLinkFallback = function (el) {
+        var n = nextUrl(el.getAttribute('href'));
+        if (n) el.setAttribute('href', n);   // 属性上的 onerror 仍在，再失败会自动走下一级
+      };
+      window.__ccScriptFallback = function (el, isModule) {
+        var n = nextUrl(el.getAttribute('src'));
+        if (!n) return;
+        var s = document.createElement('script');
+        if (isModule) s.type = 'module';
+        s.src = n;
+        s.onerror = function () { window.__ccScriptFallback(s, isModule); };
+        document.body.appendChild(s);
+      };
+    })();
+  </script>
   <!-- 启动画面关键样式内联：三份外链 CSS 共约 267KB，落地前先按品牌样式把启动页画出来，
        不再出现「白底黑字闪一下再变蓝」的跳变，首帧即有东西看 -->
   <style>
@@ -68,10 +95,10 @@
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/js/download-info.js" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/js/views/login.js" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/js/views/home.js" crossorigin>
-  <link rel="preload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/icons/school-emblem.png" as="image" crossorigin>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/css/styles-20270103.css" crossorigin onerror="this.onerror=null;this.href='./css/styles-20270103.css'">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/css/qq-theme.css" crossorigin onerror="this.onerror=null;this.href='./css/qq-theme.css'">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/css/polish.css" crossorigin onerror="this.onerror=null;this.href='./css/polish.css'">
+  <link rel="preload" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/icons/school-emblem.png" as="image">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/css/styles-20270103.css" crossorigin onerror="__ccLinkFallback(this)">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/css/qq-theme.css" crossorigin onerror="__ccLinkFallback(this)">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/css/polish.css" crossorigin onerror="__ccLinkFallback(this)">
   <!-- games.css（80KB）只在进桌游页时才由 app.js 按需插入，不阻塞首屏 -->
   <script>
     // 本地预览（node server.js，127.0.0.1 / localhost）时把上面的 CDN 绝对地址换回同源相对路径，
@@ -102,9 +129,9 @@
   <div id="modal-root"></div>
   <noscript><div style="padding:24px;text-align:center">请启用 JavaScript 以使用芜湖一中校园圈。</div></noscript>
   <!-- 部署期运行时配置（云端模式）；本地 node server.js 下可留空或删掉此行 -->
-  <script src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/js/runtime-config.js" crossorigin></script>
+  <script src="./js/runtime-config.js"></script>
   <script type="module" src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103b/js/app.js" crossorigin
-    onerror="(function(){this.onerror=null;var s=document.createElement('script');s.type='module';s.src='./js/app.js';document.body.appendChild(s);})()"></script>
+    onerror="__ccScriptFallback(this, true)"></script>
   <script>
     // 慢启动兜底（2027-01-02，改动：去掉指向错误站点的「备用线路」）
     // 之前这里写死了 https://campus-circle.pages.dev/ 当备用线路，但实测那个域名是别人的站点

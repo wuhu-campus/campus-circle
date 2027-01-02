@@ -2,34 +2,37 @@
  *
  * 2027-01-02「开源节流」提速改造：
  *  - 【开源】静态资源（JS/CSS/校徽/图标）改由 jsDelivr CDN 提供
- *    https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@gh-pages/<路径>
+ *    https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-xxx/<路径>（按发版标签固定版本，内容不变、无需 purge）
  *    github.io 跨境 HTTP/1.1 实测一个 200KB 的 CSS 要 15 秒以上（还常被截断），
  *    同机 jsDelivr 1.5 秒拉完（HTTP/2 + brotli + 边缘节点 + CORS）。
  *    index.html 本体仍在 github.io（jsDelivr 给 html 返回 text/plain），
  *    所以浏览器发起的所有 CDN 请求都由这里托管：Cache Storage 里做缓存优先 + 后台静默更新，
  *    这样 CDN 的 5 分钟边缘缓存 / 7 天浏览器缓存都不会让旧版本卡住页面。
- *  - 【节流】发版（bump CACHE + BUILD）时，装新 SW 前先逐个 purge jsDelivr 上已缓存的旧文件
- *    （jsDelivr 的分支 URL 不认 ?v= 查询串，也不支持目录/通配 purge，只能一个文件一个文件清），
- *    再拉新版进缓存，避免「新 HTML 配旧 JS」。
+ *  - 【节流】发版时换新标签 rel-xxx 即可（jsDelivr 分支地址不认 ?v= 且 purge 有严格限流，故不用分支地址）；
+ *    主线路被掐连接时自动换 gcore 线路，再退回同源 github.io。
  *  - 页面导航：本地有同一版本的 HTML 就直接用（回访秒开），同时后台静默更新；
  *    没有缓存或版本不符（刚发版）才走网络，最多等 2.5 秒，超时立刻用缓存兜底。
  *  - JS/CSS/manifest 等同源代码类：缓存优先 + 后台静默更新（stale-while-revalidate）。
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v87';
+const CACHE = 'campus-circle-v88';
 // 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
 // 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
-const BUILD = '20270103b';
+const BUILD = '20270103c';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
 
-// ---- jsDelivr CDN（静态资源） ----
+// ---- jsDelivr CDN（静态资源，按发版标签固定版本） ----
+// 标签 rel-xxx 指向装着本套静态文件的提交；内容永不变，所以不需要 purge。
+// 两条线路：主线路 cdn.jsdelivr.net 偶发被掐连接（ERR_CONNECTION_CLOSED），失败立刻换 gcore 线路，
+// 再不行才退回同源 github.io 的同一路径。
 const CDN_ORIGIN = 'https://cdn.jsdelivr.net';
+const CDN_MIRROR = 'https://gcore.jsdelivr.net';
 const CDN_ROOT = '/gh/wuhu-campus/campus-circle@rel-20270103b/';
 const CDN_BASE = CDN_ORIGIN + CDN_ROOT;
-const PURGE_BASE = 'https://purge.jsdelivr.net' + CDN_ROOT;
+const CDN_MIRROR_BASE = CDN_MIRROR + CDN_ROOT;
 
 // 预缓存分两批：
 //   CORE 是启动必需的最小集合，install 里立刻缓存；
@@ -60,85 +63,6 @@ const REST_CDN = [
   'icons/school-emblem.png',
 ];
 
-// 发版后需要清掉边缘缓存的 CDN 文件清单（不含 sw.js 与 manifest.webmanifest，它们不走 CDN）。
-// jsDelivr 的 gh 分支地址缓存键只看路径、不看 ?v=，且通配/目录 purge 不生效，只能逐文件清；
-// 新增 js/css 模块时记得把相对路径补进来（新文件首次发布 CDN 上本来没有缓存，不补也不影响首发）。
-const PURGE_FILES = [
-  'css/games.css',
-  'css/polish.css',
-  'css/qq-theme.css',
-  'css/styles.css',
-  'css/styles-20270102.css',
-  'css/styles-20270103.css',
-  'icon.svg',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/icon-maskable-512.png',
-  'icons/school-emblem.png',
-  'js/api.js',
-  'js/app.js',
-  'js/components.js',
-  'js/config.js',
-  'js/context.js',
-  'js/download-info.js',
-  'js/games/ai-difficulty.js',
-  'js/games/avalon-flow.js',
-  'js/games/cards.js',
-  'js/games/chess.js',
-  'js/games/chess-online.js',
-  'js/games/common.js',
-  'js/games/doudizhu.js',
-  'js/games/doudizhu-online.js',
-  'js/games/fullscreen.js',
-  'js/games/gomoku.js',
-  'js/games/gomoku-online.js',
-  'js/games/guandan.js',
-  'js/games/guandan-engine.js',
-  'js/games/guandan-online.js',
-  'js/games/intlchess.js',
-  'js/games/intlchess-online.js',
-  'js/games/lobby.js',
-  'js/games/online-clock.js',
-  'js/games/online-common.js',
-  'js/games/party.js',
-  'js/games/party-online.js',
-  'js/games/room.js',
-  'js/games/room-keeper.js',
-  'js/games/room-social.js',
-  'js/games/sanguosha-engine.js',
-  'js/games/sanguosha-game.js',
-  'js/games/sanguosha-ornaments.js',
-  'js/games/shell.js',
-  'js/games/tangping.js',
-  'js/games/tangping-boss.js',
-  'js/games/tangping-difficulty.js',
-  'js/games/tangping-draw.js',
-  'js/games/tangping-draw-rooms.js',
-  'js/games/tangping-engine.js',
-  'js/games/tangping-hunt-engine.js',
-  'js/games/tangping-hunt-stage.js',
-  'js/games/tangping-items.js',
-  'js/games/tangping-online.js',
-  'js/games/tangping-rooms-engine.js',
-  'js/games/tangping-stage.js',
-  'js/games/tangping-stage-rooms.js',
-  'js/games/werewolf-flow.js',
-  'js/realtime.js',
-  'js/runtime-config.js',
-  'js/ui.js',
-  'js/views/admin.js',
-  'js/views/chat.js',
-  'js/views/download.js',
-  'js/views/games.js',
-  'js/views/home.js',
-  'js/views/login.js',
-  'js/views/me.js',
-  'js/views/personalize.js',
-  'js/views/post.js',
-  'js/views/user.js',
-  'js/views/wallet.js',
-];
-
 // 缓存键统一成「源 + 路径」（丢掉 ?v= 之类的查询串）：
 // 同一份文件无论页面用哪种写法请求，都命中同一条缓存记录。
 function cdnUrl(rel) {
@@ -146,7 +70,7 @@ function cdnUrl(rel) {
 }
 
 function isCdnAsset(url) {
-  return url.origin === CDN_ORIGIN && url.pathname.startsWith(CDN_ROOT);
+  return (url.origin === CDN_ORIGIN || url.origin === CDN_MIRROR) && url.pathname.startsWith(CDN_ROOT);
 }
 
 function shellUrls() {
@@ -172,9 +96,9 @@ async function precache(urls, skipExisting) {
     await Promise.all(urls.map(async (url) => {
       try {
         const a = new URL(url, self.location.href);
-        const key = a.origin + a.pathname;
+        const isCdn = a.origin === CDN_ORIGIN || a.origin === CDN_MIRROR;
+        const key = (isCdn ? CDN_ORIGIN : a.origin) + a.pathname;
         if (skipExisting && (await cache.match(key))) return;
-        const isCdn = a.origin === CDN_ORIGIN;
         const req = isCdn
           ? new Request(a.href, { cache: 'reload', mode: 'cors', credentials: 'omit' })
           : new Request(a.href, { cache: 'reload' });
@@ -185,30 +109,8 @@ async function precache(urls, skipExisting) {
   } catch (_) { /* ignore */ }
 }
 
-// 逐个文件清 jsDelivr 边缘缓存（no-cors 即可，purge 接口不回 CORS 头也能生效）。
-// 12 路并发，70 来个文件一两秒跑完；任一失败忽略。
-async function purgeCdn() {
-  let i = 0;
-  const worker = async () => {
-    while (i < PURGE_FILES.length) {
-      const rel = PURGE_FILES[i++];
-      try {
-        await fetch(PURGE_BASE + rel, { mode: 'no-cors', cache: 'no-store' });
-      } catch (_) { /* ignore */ }
-    }
-  };
-  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker(),
-    worker(), worker(), worker(), worker(), worker(), worker()]);
-}
-
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    try {
-      // 只有「从旧版本升级」时才 purge：首次安装时 CDN 上没有旧缓存，不用白跑一轮。
-      const keys = await caches.keys();
-      const hasOld = keys.some((k) => k.indexOf('campus-circle-') === 0 && k !== CACHE);
-      if (hasOld) await purgeCdn();
-    } catch (_) { /* ignore */ }
     await precache(shellUrls());
     try { await self.skipWaiting(); } catch (_) { /* ignore */ }
   })().catch(() => {}));
@@ -276,16 +178,19 @@ function cachePut(cache, key, res) {
 
 // CDN 资源：缓存优先 + 后台静默更新；CDN 和缓存都拿不到时退回同源 github.io 的同一路径。
 function serveCdn(event, url) {
-  const key = url.origin + url.pathname;
+  const key = CDN_ORIGIN + url.pathname;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(key);
-    const network = fetch(new Request(url.origin + url.pathname, { mode: 'cors', credentials: 'omit', cache: 'no-store' }))
-      .then((res) => {
-        if (res && res.ok) cachePut(cache, key, res);
-        return res;
-      })
-      .catch(() => null);
+    const network = (async () => {
+      for (const base of [CDN_ORIGIN, CDN_MIRROR]) {
+        try {
+          const res = await fetch(new Request(base + url.pathname, { mode: 'cors', credentials: 'omit', cache: 'no-store' }));
+          if (res && res.ok) { cachePut(cache, key, res); return res; }
+        } catch (_) { /* 换下一条线路 */ }
+      }
+      return null;
+    })();
     if (cached) {
       event.waitUntil(network.then(() => {}).catch(() => {}));
       return cached;
