@@ -7,8 +7,8 @@
 // 不是把校园圈复制一份到本机另建新站。文案里不要再出现「独立实例」「数据只存本机」。
 
 export const LOCAL_PACKAGE = {
-  version: '2027-01-02c',
-  fileName: 'campus-circle-local-20270102c.zip',
+  version: '2027-01-02d',
+  fileName: 'campus-circle-local-20270102d.zip',
   sizeText: '约 1.1MB',
   node: '18 或更高',
   port: 3000,
