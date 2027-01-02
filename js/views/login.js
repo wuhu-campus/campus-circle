@@ -8,6 +8,18 @@ import { api, setToken } from '../api.js';
 import { ctx } from '../context.js';
 import { LOCAL_PACKAGE_URL } from '../download-info.js';
 
+// 本机设备标识（随机 ID，存在 localStorage）：领号/认领时带给后端做「同设备限 1 号」的辅助判断。
+function localDeviceId() {
+  try {
+    let id = localStorage.getItem('cc_device_id');
+    if (!id) {
+      id = 'd' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+      localStorage.setItem('cc_device_id', id);
+    }
+    return id;
+  } catch (_) { return ''; }
+}
+
 export function renderLogin(errorMsg) {
   const cfg = ctx.state.authConfig || {};
   const mailConfigured = cfg.mailConfigured !== false;
@@ -303,9 +315,10 @@ function bindLoginForm(root, form, onSuccess) {
       const original = submitBtn.innerHTML;
       submitBtn.innerHTML = `<span class="spinner light"></span><span>${byNumber ? '正在激活这个编号…' : '正在发放账号…'}</span>`;
       try {
+        // 带上本机设备标识：服务端据此限制「同一台设备 30 天内只发 1 个号」（辅助手段，清浏览器数据可重置）
         const res = byNumber
-          ? await api('/api/auth/claim', { method: 'POST', body: { accountNo: claimNo, password }, silent: true })
-          : await api('/api/auth/register', { method: 'POST', body: { password }, silent: true });
+          ? await api('/api/auth/claim', { method: 'POST', body: { accountNo: claimNo, password, deviceId: localDeviceId() }, silent: true })
+          : await api('/api/auth/register', { method: 'POST', body: { password, deviceId: localDeviceId() }, silent: true });
         if (res && res.token) setToken(res.token);
         const no = res.accountNo || (res.user && res.user.accountNo) || claimNo || '';
         toast(byNumber ? `编号 ${no} 已激活，密码就是你刚设的` : (no ? `账号 ${no} 已发给你，请记下来` : '账号已发放'), 'success');
