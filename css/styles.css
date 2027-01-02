@@ -4248,3 +4248,39 @@ html[data-mode="dark"] .library-files-title h3 .ic { color: #7dd3fc; }
 }
 
 .points-btn { font-weight: 600; }
+
+/* ===== 2027-01-01 点击稳定性（全站）=====
+   与 games.css 末尾同一套口径：hover 只改描边/阴影/亮度，绝不改变几何位置，
+   避免指针停在元素边缘时 hover 往复抖动把 click 吃掉；按下用亮度做即时反馈。 */
+.cat-pill:hover,
+.cat-card:hover,
+.post-card:hover,
+.hot-tag:hover,
+.kind-opt:hover,
+.transfer-accept-btn:hover,
+.emoji-btn:hover,
+.color-dot:hover,
+.pz-theme:hover,
+.pz-mode:hover,
+.pz-frame-tile:hover,
+.pz-banner-tile:hover,
+.pz-bubble-tile:hover,
+.pz-effect-tile:hover,
+.games-card:hover {
+  transform: none !important;
+}
+
+.btn:active,
+.quick-chip:active,
+.fab:active,
+.party-step-btn:active:not(:disabled),
+.admin-row-link:active {
+  transform: none !important;
+  filter: brightness(0.94);
+}
+
+/* 触屏：去掉双击缩放的 300ms 延迟 */
+button, a, [role="button"], .card, .quick-chip, .fab {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
