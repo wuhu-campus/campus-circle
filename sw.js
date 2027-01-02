@@ -27,7 +27,7 @@ const NAV_TIMEOUT_MS = 2500;
 
 // ---- jsDelivr CDN（静态资源） ----
 const CDN_ORIGIN = 'https://cdn.jsdelivr.net';
-const CDN_ROOT = '/gh/wuhu-campus/campus-circle@gh-pages/';
+const CDN_ROOT = '/gh/wuhu-campus/campus-circle@rel-20270103b/';
 const CDN_BASE = CDN_ORIGIN + CDN_ROOT;
 const PURGE_BASE = 'https://purge.jsdelivr.net' + CDN_ROOT;
 
