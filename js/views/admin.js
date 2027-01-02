@@ -69,7 +69,7 @@ function userRowHtml(u, meId) {
     <a class="admin-row-head admin-row-link" href="#/user/${escapeHtml(u.id)}" title="查看 ${escapeHtml(u.nickname)} 的个人主页">
       ${avatarHtml({ id: u.id, nickname: u.nickname, avatar: u.avatar, color: u.color, role: u.role, prefs: null }, 'md')}
       <div class="admin-row-info">
-        <div class="admin-row-name">${escapeHtml(u.nickname)}${roleTag(u.role)}${u.disabled ? '<span class="admin-disabled-tag">已停用</span>' : ''}</div>
+        <div class="admin-row-name">${escapeHtml(u.nickname)}${roleTag(u.role)}${u.isTest ? '<span class="admin-test-tag" title="这是用来测试的账号，普通用户看不到这个标识">测试号</span>' : ''}${u.disabled ? '<span class="admin-disabled-tag">已停用</span>' : ''}</div>
         <div class="admin-row-meta">${escapeHtml(u.accountLabel || '')}${u.email ? ' · ' + escapeHtml(u.email) : ''}${u.phone ? ' · ' + escapeHtml(u.phone) : ''} · Lv.${u.level || 1} · ${u.postCount || 0} 篇内容</div>
         <div class="admin-row-meta dim">${u.hasPassword ? '已设密码' : (u.hasRegisterKey ? '待激活 · 用注册键进入' : '待激活 · 还没有注册键')}${u.registerKeyUsedAt ? ' · 注册键已用过' : ''} · 注册 ${u.createdAt ? fmtRelative(u.createdAt) : '—'} · 最近登录 ${u.lastLoginAt ? fmtRelative(u.lastLoginAt) : '从未'}</div>
       </div>
@@ -83,10 +83,12 @@ function summaryHtml(users) {
   const ownerN = users.filter((u) => u.role === 'owner').length;
   const adminN = users.filter((u) => u.role === 'admin').length;
   const disabledN = users.filter((u) => u.disabled).length;
+  const testN = users.filter((u) => u.isTest).length;
   return `<div class="admin-stats">
     <div class="admin-stat"><b>${users.length}</b><span>账号总数</span></div>
     <div class="admin-stat"><b>${ownerN}</b><span>圈主</span></div>
     <div class="admin-stat"><b>${adminN}</b><span>管理员</span></div>
+    <div class="admin-stat"><b>${testN}</b><span>测试号</span></div>
     <div class="admin-stat"><b>${disabledN}</b><span>已停用</span></div>
   </div>`;
 }
