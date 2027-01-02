@@ -5,11 +5,18 @@
 
 import { icon, escapeHtml } from '../ui.js';
 
-const parked = new Map(); // key = `${gameId}:${CODE}`
-let holderEl = null;
-let chipEl = null;
-let fullEl = null;
-let fullKey = '';
+// 状态统一放在 window 上的一份单例里：本站首页/桌游页现在会同时出现
+// 「同源模块」和「jsDelivr CDN 模块」两套图（漏网时同一个文件可能各装一份），
+// 各自模块级变量会各存各的 Map，导致「托管了但点回来找不到房间」。
+// 只要把 Map / 浮标节点挂到 window 上共享，多份实例也只会有一份托管状态。
+const REG_KEY = '__ccRoomKeeperReg';
+function reg() {
+  const g = typeof window !== 'undefined' ? window : globalThis;
+  if (!g[REG_KEY]) {
+    g[REG_KEY] = { parked: new Map(), holder: null, chip: null, full: null, fullKey: '' };
+  }
+  return g[REG_KEY];
+}
 
 // 样式内联注入：托管浮标 / 满员弹窗是 body 级 UI，不依赖 games.css 是否已加载
 const STYLE_ID = 'cc-room-keeper-style';
@@ -49,13 +56,14 @@ function ensureStyles() {
 }
 
 function ensureHolder() {
-  if (holderEl && document.body.contains(holderEl)) return holderEl;
-  holderEl = document.createElement('div');
-  holderEl.id = 'cc-room-holder';
-  holderEl.setAttribute('aria-hidden', 'true');
-  holderEl.style.cssText = 'position:fixed;left:-30000px;top:0;width:1280px;height:960px;overflow:hidden;pointer-events:none;opacity:0.01;';
-  document.body.appendChild(holderEl);
-  return holderEl;
+  const r = reg();
+  if (r.holder && document.body.contains(r.holder)) return r.holder;
+  r.holder = document.createElement('div');
+  r.holder.id = 'cc-room-holder';
+  r.holder.setAttribute('aria-hidden', 'true');
+  r.holder.style.cssText = 'position:fixed;left:-30000px;top:0;width:1280px;height:960px;overflow:hidden;pointer-events:none;opacity:0.01;';
+  document.body.appendChild(r.holder);
+  return r.holder;
 }
 
 export function gameRoomKey(gameId, code) {
@@ -63,13 +71,14 @@ export function gameRoomKey(gameId, code) {
 }
 
 export function parkShell(entry) {
+  const r = reg();
   const key = gameRoomKey(entry.gameId, entry.code);
-  const old = parked.get(key);
+  const old = r.parked.get(key);
   if (old && old.el !== entry.el) {
     try { old.shell.destroy(); } catch (err) { console.error('[keeper] drop old', err); }
   }
   ensureHolder().appendChild(entry.el);
-  parked.set(key, {
+  r.parked.set(key, {
     key,
     gameId: entry.gameId,
     code: String(entry.code || '').toUpperCase(),
@@ -84,25 +93,27 @@ export function parkShell(entry) {
 }
 
 export function takeParkedShell(gameId, code) {
+  const r = reg();
   const key = gameRoomKey(gameId, code);
-  const entry = parked.get(key);
+  const entry = r.parked.get(key);
   if (!entry) return null;
-  parked.delete(key);
+  r.parked.delete(key);
   renderChip();
   return entry;
 }
 
 export function peekParkedShell(gameId) {
-  for (const entry of parked.values()) {
+  for (const entry of reg().parked.values()) {
     if (entry.gameId === gameId) return entry;
   }
   return null;
 }
 
 export function dropParkedShell(key, { destroy = true } = {}) {
-  const entry = parked.get(key);
+  const r = reg();
+  const entry = r.parked.get(key);
   if (!entry) return;
-  parked.delete(key);
+  r.parked.delete(key);
   if (destroy) {
     try { entry.shell.destroy(); } catch (err) { console.error('[keeper] destroy', err); }
   }
@@ -114,20 +125,22 @@ function roomHref(entry) {
 }
 
 function renderChip() {
+  const r = reg();
   ensureStyles();
-  if (!parked.size) {
-    if (chipEl && chipEl.parentNode) chipEl.parentNode.removeChild(chipEl);
-    chipEl = null;
+  if (!r.parked.size) {
+    if (r.chip && r.chip.parentNode) r.chip.parentNode.removeChild(r.chip);
+    r.chip = null;
     return;
   }
-  const list = Array.from(parked.values());
-  if (!chipEl || !document.body.contains(chipEl)) {
-    chipEl = document.createElement('div');
-    chipEl.id = 'cc-room-chip';
-    chipEl.className = 'cc-room-chip';
-    document.body.appendChild(chipEl);
+  const list = Array.from(r.parked.values());
+  if (!r.chip || !document.body.contains(r.chip)) {
+    // 别的模块实例可能已经建过同 id 的浮标，直接复用，避免同屏出现两个
+    r.chip = document.getElementById('cc-room-chip') || document.createElement('div');
+    r.chip.id = 'cc-room-chip';
+    r.chip.className = 'cc-room-chip';
+    if (!r.chip.parentNode) document.body.appendChild(r.chip);
   }
-  chipEl.innerHTML = `<div class="cc-room-chip-head">${icon('users')}<b>${parked.size > 1 ? `${parked.size} 间房间托管中` : '房间托管中'}</b></div>
+  r.chip.innerHTML = `<div class="cc-room-chip-head">${icon('users')}<b>${r.parked.size > 1 ? `${r.parked.size} 间房间托管中` : '房间托管中'}</b></div>
     <div class="cc-room-chip-list">
       ${list.map((entry) => `<div class="cc-room-chip-row" data-room-key="${escapeHtml(entry.key)}">
         <span class="cc-room-chip-code">${escapeHtml(entry.code)}</span>
@@ -136,7 +149,7 @@ function renderChip() {
       </div>`).join('')}
     </div>
     <p class="cc-room-chip-note">房主留在校园圈里房间就不掉线</p>`;
-  chipEl.querySelectorAll('[data-close-key]').forEach((btn) => {
+  r.chip.querySelectorAll('[data-close-key]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -150,14 +163,17 @@ function renderChip() {
 // ---------------------------------------------------------------------------
 
 export function notifyRoomFull(opts) {
+  const r = reg();
   ensureStyles();
   const key = gameRoomKey(opts.gameId, opts.code);
-  if (fullEl && fullKey === key && document.body.contains(fullEl)) return;
+  const existing = r.full && document.body.contains(r.full) ? r.full : document.getElementById('cc-room-full');
+  if (existing && r.fullKey === key) return;
   closeRoomFull();
-  fullKey = key;
-  fullEl = document.createElement('div');
-  fullEl.className = 'cc-room-full';
-  fullEl.innerHTML = `<div class="cc-room-full-card" role="alertdialog" aria-label="房间已满员">
+  r.fullKey = key;
+  r.full = document.createElement('div');
+  r.full.id = 'cc-room-full';
+  r.full.className = 'cc-room-full';
+  r.full.innerHTML = `<div class="cc-room-full-card" role="alertdialog" aria-label="房间已满员">
       <span class="cc-room-full-emoji">🎉</span>
       <span class="eyebrow">ROOM FULL</span>
       <h2>房间已满员 ${Number(opts.humans) || Number(opts.capacity) || 0} / ${Number(opts.capacity) || 0}</h2>
@@ -167,22 +183,25 @@ export function notifyRoomFull(opts) {
         <button class="btn btn-ghost" type="button" data-full-close>知道了</button>
       </div>
     </div>`;
-  document.body.appendChild(fullEl);
-  fullEl.querySelector('[data-full-close]').addEventListener('click', () => closeRoomFull());
-  fullEl.addEventListener('click', (e) => {
-    if (e.target === fullEl) closeRoomFull();
+  document.body.appendChild(r.full);
+  r.full.querySelector('[data-full-close]').addEventListener('click', () => closeRoomFull());
+  r.full.addEventListener('click', (e) => {
+    if (e.target === r.full) closeRoomFull();
   });
 }
 
 export function closeRoomFull() {
-  if (fullEl && fullEl.parentNode) fullEl.parentNode.removeChild(fullEl);
-  fullEl = null;
-  fullKey = '';
+  const r = reg();
+  const el = (r.full && r.full.parentNode) ? r.full : document.getElementById('cc-room-full');
+  if (el && el.parentNode) el.parentNode.removeChild(el);
+  r.full = null;
+  r.fullKey = '';
 }
 
 export function resetRoomFull(code) {
-  if (!fullKey) return;
-  if (!code || fullKey.endsWith(':' + String(code).toUpperCase())) closeRoomFull();
+  const r = reg();
+  if (!r.fullKey) return;
+  if (!code || r.fullKey.endsWith(':' + String(code).toUpperCase())) closeRoomFull();
 }
 
 export function hasParked(gameId) {

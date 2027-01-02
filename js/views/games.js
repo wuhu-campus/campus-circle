@@ -4,7 +4,7 @@ import { icon, escapeHtml, toast, avatarHtml } from '../ui.js';
 import { emptyState } from '../components.js';
 import { gamesTop } from '../games/common.js';
 import { copyText, normalizeRoomCode } from '../games/room.js';
-import { takeParkedShell } from '../games/room-keeper.js';
+import { takeParkedShell, peekParkedShell } from '../games/room-keeper.js';
 import { watchLobby, gameMeta, GAME_ORDER, roomAgeText } from '../games/lobby.js';
 
 // ---------------------------------------------------------------------------
@@ -644,7 +644,15 @@ export async function renderGames(ctx, id, query) {
   const initialRoom = query && query.room ? String(query.room) : '';
   // 房主之前离开这一页但房间还在托管：直接把原视图搬回来，不重建连接
   if (initialRoom) {
-    const parked = takeParkedShell(key, initialRoom);
+    let parked = takeParkedShell(key, initialRoom);
+    if (!parked) {
+      // 极端情况下（同一游戏有多份模块副本/代码大小写差异）key 没命中，
+      // 只要这个游戏还有托管中的房间、房号也对得上，就直接接回来，别再新建一间自己加入自己。
+      const peeked = peekParkedShell(key);
+      if (peeked && peeked.code === String(initialRoom).toUpperCase()) {
+        parked = takeParkedShell(key, peeked.code);
+      }
+    }
     if (parked) {
       const shell = parked.shell;
       return {
