@@ -12,7 +12,7 @@
   <title>芜湖一中校园圈</title>
   <!-- 发版标识：与 sw.js 的 BUILD 保持一致。回访时 Service Worker 靠它判断
        本地缓存的这份 HTML 能不能直接拿来秒开，发版后自动改走网络。 -->
-  <meta name="cc-build" content="20270103c">
+  <meta name="cc-build" content="20270103d">
   <link rel="icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103c/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103c/icons/icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -133,15 +133,23 @@
   <script type="module" src="https://cdn.jsdelivr.net/gh/wuhu-campus/campus-circle@rel-20270103c/js/app.js" crossorigin
     onerror="__ccScriptFallback(this, true)"></script>
   <script>
-    // 慢启动兜底（2027-01-02，改动：去掉指向错误站点的「备用线路」）
-    // 之前这里写死了 https://campus-circle.pages.dev/ 当备用线路，但实测那个域名是别人的站点
-    // （不是本站镜像，只有 484 字节的 React 页面），会把用户带到第三方去。
-    // 现在静态资源整体走 jsDelivr CDN，只剩这份 HTML 自己在 github.io 上；
-    // 7 秒还在启动画面 → 给一行「重新加载」链接（带 ?r= 时间戳绕缓存）；
-    // 12 秒还没起来 → 才给完整兜底按钮（重新加载 / 清理缓存并重试）。
+    // 慢启动兜底（2027-01-02，改动：恢复「备用线路」，指向本站自有的 Pages 项目）
+    // 早前这里写死过 https://campus-circle.pages.dev/，实测那个域名是别人的站点
+    // （只有 484 字节的 React 页面），会把用户带到第三方去 —— 已弃用。
+    // 现在的备用线路是自己在 Cloudflare Pages 上建的项目 wuhu-campus（根目录部署 public/），
+    // 两个域名互为镜像、共用同一套 Supabase 后端，哪条快走哪条。
+    // 7 秒还在启动画面 → 给「重新加载 / 换一条线路」；
+    // 12 秒还没起来 → 才给完整兜底按钮（重新加载 / 清理缓存并重试 / 换备用线路）。
     (function () {
-      function altUrl() {
+      function reloadUrl() {
         return location.pathname + '?r=' + Date.now() + (location.hash || '');
+      }
+      // 换域名 = 换源，localStorage 不共享，所以要在提示里讲清楚要重新登录一次
+      var ALT_BASE = /(^|\.)pages\.dev$/i.test(location.hostname)
+        ? 'https://wuhu-campus.github.io/campus-circle/'
+        : 'https://wuhu-campus.pages.dev/';
+      function altUrl() {
+        return ALT_BASE + (location.hash || '');
       }
       // 7 秒慢线路提示
       setTimeout(function () {
@@ -152,7 +160,8 @@
         line.className = 'boot-school';
         line.setAttribute('data-alt-line', '1');
         line.style.marginTop = '16px';
-        line.innerHTML = '网络有点慢？<a href="' + altUrl() + '" style="color:#16358f;text-decoration:underline">重新加载试试</a>';
+        line.innerHTML = '这条线路有点慢？<a href="' + reloadUrl() + '" style="color:#16358f;text-decoration:underline">重新加载</a>'
+          + ' 或 <a href="' + altUrl() + '" style="color:#16358f;text-decoration:underline">换一条线路</a>';
         box.appendChild(line);
       }, 7000);
       // 12 秒完整看门狗：脚本没跑起来或链路卡死时给出可操作兜底
@@ -167,8 +176,11 @@
           + '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">'
           + '<button class="btn btn-primary" onclick="location.reload()">重新加载</button>'
           + '<button class="btn btn-ghost" onclick="(async function(){try{var ks=await caches.keys();await Promise.all(ks.map(function(k){return caches.delete(k)}));var rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(function(r){return r.unregister()}));}catch(e){}location.reload()})()">清理缓存并重试</button>'
+          + '<a class="btn btn-ghost" href="' + altUrl() + '" style="text-decoration:none">换备用线路</a>'
           + '</div>'
-          + '<p class="boot-school" style="margin-top:14px">一般是 github.io 入口页被跨境链路拖慢，稍后再试一次通常就好</p>'
+          + '<p class="boot-school" style="margin-top:14px">备用线路是另一个域名（'
+          + (ALT_BASE.indexOf('pages.dev') > 0 ? 'wuhu-campus.pages.dev' : 'wuhu-campus.github.io')
+          + '），两条线路共用同一套数据，帖子、消息都不会丢，只是需要重新登录一次</p>'
           + '</div>';
       }, 12000);
     })();
