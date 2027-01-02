@@ -77,6 +77,8 @@ export async function renderDownload() {
   const android = isAndroid();
   const installed = isStandalone();
   const wechat = isWeChat();
+  // 本地入口（server.mjs）里注入的标记：这时候页面本身就在本机跑，不需要再下载一次自己
+  const LOCAL_ENTRY = !!window.CC_LOCAL_ENTRY;
   const canPrompt = !!(window.__ccInstallPrompt && typeof window.__ccInstallPrompt.prompt === 'function');
 
   const iosSteps = `<div class="dl-steps">
@@ -164,9 +166,11 @@ export async function renderDownload() {
             <span class="dl-chip">数据在线上</span>
           </div>
         </div>
-        <a class="dl-btn" href="${LOCAL_PACKAGE_URL}" download>
+        ${LOCAL_ENTRY
+          ? `<div class="dl-note ok">${icon('check')} 你现在就是在本机入口里打开的（已经装好了）。想再装到别的电脑，去网页端「安装 / 下载」下载同一个包。</div>`
+          : `<a class="dl-btn" href="${LOCAL_PACKAGE_URL}" download>
           ${icon('download')}<span>下载本地入口</span>
-        </a>
+        </a>`}
       </div>
     </section>
 
