@@ -131,7 +131,6 @@ function drawRoomBody(ctx, state, room) {
   const geom = room.geom;
   const t = state.time || 0;
   const sd = geom.doorW / 96;      // 门贴图缩放
-  const sb = geom.bedW / 200;      // 床贴图缩放
   const active = state.activeRoom === room.id;
 
   // 自己的房：底部一条彩色地脚线
@@ -156,22 +155,25 @@ function drawRoomBody(ctx, state, room) {
     label(ctx, '门破了', geom.doorX, geom.doorY + 26 * sd, '#f87171', 10);
   }
 
-  // 床（emoji 版：🛏️ + 😴）
+  // 床（emoji 版：🛏️ + 😴）—— 固定占地板最下面一排中间的两格
   const bedMax = bedMaxHp(room.bedLevel);
   const bRatio = Math.max(0, room.bedHp / bedMax);
-  drawEmojiBed(ctx, geom.bedX, geom.bedY + 2 * sb, geom.bedW, {
+  const cell = geom.grid ? geom.grid.cell : 58;
+  const bedSize = Math.max(44, Math.round(cell * 1.62));
+  drawEmojiBed(ctx, geom.bedX, geom.bedY, geom.bedW, {
+    size: bedSize,
     time: t,
-    sleeperSize: Math.max(16, geom.bedW * 0.2),
+    sleeperSize: Math.max(14, Math.round(bedSize * 0.22)),
     sleepers: corridor ? [] : undefined,
     coin: true,
-    coinX: geom.bedX + geom.bedW * 0.34,
-    coinY: geom.bedY - 26 * sb,
-    coinSize: Math.max(12, 16 * sb),
+    coinX: geom.bedX + bedSize * 0.4,
+    coinY: geom.bedY - bedSize * 0.44,
+    coinSize: Math.max(11, Math.round(bedSize * 0.15)),
   });
-  drawBar(ctx, geom.bedX - 66 * sb, geom.bedY + 62 * sb, 132 * sb, 8 * sb, bRatio, {
+  drawBar(ctx, geom.bedX - geom.bedW * 0.45, geom.bedBottom + 5, geom.bedW * 0.9, 6, bRatio, {
     low: bRatio <= 0.25, mid: bRatio <= 0.5,
   });
-  label(ctx, `床 Lv.${room.bedLevel}`, geom.bedX, Math.min(geom.bedY + 76 * sb, H - 16), '#cbd5e1', 10);
+  label(ctx, `床 Lv.${room.bedLevel}`, geom.bedX, geom.bedBottom + 19, '#cbd5e1', 10);
 
   // 出局：盖一层灰
   if (!room.alive) {
@@ -589,9 +591,7 @@ export function drawMultiScene(ctx, state) {
   }
   ctx.globalAlpha = 1;
 
-  if (state.phase !== 'corridor') {
-    for (const room of rooms) drawRoomChip(ctx, state, room);
-  }
+  // 房号金币卡已由页面上方的「房间数据板」承担，画面里不再重复画，把顶部留给猎梦裂隙
 
   ctx.restore();
 }

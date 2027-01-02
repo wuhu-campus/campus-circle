@@ -20,17 +20,15 @@ export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText =
     <section class="card tp-main-card">
       <div class="tp-hud" id="tp-hud">
         <div class="tp-hud-item"><span>轮次</span><b id="tp-night">第 1 轮</b></div>
-        <div class="tp-hud-item tp-hud-gold"><span>金币</span><b id="tp-gold">0</b></div>
-        <div class="tp-hud-item"><span>产币</span><b id="tp-income">+0/秒</b></div>
-        <div class="tp-hud-item"><span>房门</span><b id="tp-door">0 / 0</b></div>
-        <div class="tp-hud-item"><span>床</span><b id="tp-bed">0 / 0</b></div>
+        <div class="tp-hud-item"><span>猎梦</span><b id="tp-boss">还没下楼</b></div>
+        <div class="tp-hud-item"><span>守住</span><b id="tp-alive">1 / 1</b></div>
         <div class="tp-hud-item"><span>难度</span><b id="tp-diff">普通</b></div>
         <div class="tp-hud-btns">
           <button class="btn btn-ghost btn-sm" id="tp-pause" type="button">${icon('pause')}<span>暂停</span></button>
           <button class="btn btn-ghost btn-sm" id="tp-restart" type="button">${icon('refresh')}<span>重开</span></button>
         </div>
       </div>
-      <div class="tp-playerbar" id="tp-playerbar"></div>
+      <div class="tp-team" id="tp-team"></div>
       <div class="tp-stage">
         <canvas id="tp-canvas" width="1600" height="1000" aria-label="躺平发育游戏画面"></canvas>
         <div class="tp-phase-chip" id="tp-phase-chip"></div>
@@ -47,7 +45,7 @@ export function multiLayoutHtml({ mode = 'local', tipHtml = '', note: noteText =
           <li>开局先在走廊里：30 秒内把小人走到自己房门上床（1 号位 WASD、2 号位方向键，也可以直接点地板），躺下之后床才开始吐金币。</li>
           <li>全场只有一只猎梦，它一间房一间房砸过去；炮台够得到的都能开火，隔壁房的火力也能帮上忙。</li>
           <li>开局 162 金币：先摆两座炮台，再把床升到 2 级让产币滚起来。</li>
-          <li>点一下自己那一列的空位就能建造；点「X号房」可以切换正在看的房间。</li>
+          <li>点一下自己那一列的空位就能建造；顶上一排房间数据卡同步显示每间房的金币、产币、门和床，点哪张就切到哪间房。</li>
           <li>它血掉到 18% 就爬回顶部回血，每被击退一轮每间房都有金币奖励；只有把它打死才全队算赢。</li>
         </ul>
       </section>
@@ -74,17 +72,15 @@ export function mountMultiStage(opts) {
   const canvas = root.querySelector('#tp-canvas');
   const el = {
     night: root.querySelector('#tp-night'),
-    gold: root.querySelector('#tp-gold'),
-    income: root.querySelector('#tp-income'),
-    door: root.querySelector('#tp-door'),
-    bed: root.querySelector('#tp-bed'),
+    boss: root.querySelector('#tp-boss'),
+    alive: root.querySelector('#tp-alive'),
     diff: root.querySelector('#tp-diff'),
     pause: root.querySelector('#tp-pause'),
     restart: root.querySelector('#tp-restart'),
     phaseChip: root.querySelector('#tp-phase-chip'),
     overlay: root.querySelector('#tp-overlay'),
     build: root.querySelector('#tp-build'),
-    bar: root.querySelector('#tp-playerbar'),
+    bar: root.querySelector('#tp-team'),
   };
   const ctx = canvas ? canvas.getContext('2d') : null;
   if (ctx) ctx.setTransform(2, 0, 0, 2, 0, 0);
@@ -113,20 +109,52 @@ export function mountMultiStage(opts) {
     lastBarSig = '';
   }
 
-  function barHtml() {
-    return state.rooms.map((room) => {
+  // 每间房一张数据卡：金币、产币、门/床同步显示，点一下切换正在看的房间
+  function teamHtml() {
+    const humans = state.rooms.filter((r) => !r.isAI);
+    const corridor = state.phase === 'corridor';
+    return state.rooms.map((room, i) => {
       const active = state.activeRoom === room.id;
-      const tag = room.isAI ? ' <em>AI</em>' : '';
-      return `<button class="tp-pchip${active ? ' active' : ''}${room.alive ? '' : ' dead'}" data-room="${room.id}" type="button" title="查看 ${room.name} 的房间">
-        <i style="background:${room.color}"></i><b>${room.name}</b>${tag}
-        <span>🪙 ${Math.floor(room.gold)}</span>
-        ${room.alive ? '' : '<span class="tp-pchip-out">出局</span>'}
+      const mine = !room.isAI;
+      const seat = mine
+        ? (humans.indexOf(room) === 0 ? '👤 你' : '👤 队友')
+        : '🤖 AI';
+      const doorMax = doorMaxHp(room.doorLevel);
+      const bedMax = bedMaxHp(room.bedLevel);
+      const doorPct = Math.max(0, Math.min(100, Math.round((room.doorHp / doorMax) * 100)));
+      const bedPct = Math.max(0, Math.min(100, Math.round((room.bedHp / bedMax) * 100)));
+      const lying = !!(room.sleeper && room.sleeper.inBed);
+      const tag = !room.alive
+        ? '<em class="tp-tcard-out">出局</em>'
+        : (corridor
+          ? (lying ? '<em class="tp-tcard-ok">已上床</em>' : '<em class="tp-tcard-wait">走廊中</em>')
+          : '');
+      const gold = Math.floor(room.gold);
+      const income = bedIncome(room.bedLevel);
+      return `<button class="tp-tcard${active ? ' active' : ''}${room.alive ? '' : ' dead'}" data-room="${room.id}" type="button" title="查看 ${i + 1} 号房（${room.name}）">
+        <div class="tp-tcard-top">
+          <i style="background:${room.color}"></i>
+          <b>${i + 1}号房</b>
+          <em class="tp-tcard-seat${mine ? '' : ' ai'}">${seat}</em>
+          ${tag}
+        </div>
+        <div class="tp-tcard-gold">🪙 ${gold}<small>${room.alive ? `+${income.toFixed(1)}/秒` : '床没了'}</small></div>
+        <div class="tp-tcard-bars">
+          <span class="tp-tbar door"><i style="width:${doorPct}%"></i></span>
+          <span class="tp-tbar bed"><i style="width:${bedPct}%"></i></span>
+        </div>
+        <div class="tp-tcard-sub">🚪${Math.ceil(Math.max(0, room.doorHp))}·L${room.doorLevel} <i>|</i> 🛏️${Math.ceil(Math.max(0, room.bedHp))}·L${room.bedLevel}</div>
       </button>`;
     }).join('');
   }
 
   function barSig() {
-    return state.rooms.map((r) => `${r.id}:${r.alive ? 1 : 0}:${Math.floor(r.gold / 5)}:${state.activeRoom === r.id ? 1 : 0}`).join('|');
+    return state.rooms.map((r) => [
+      r.id, r.alive ? 1 : 0, Math.floor(r.gold), r.doorLevel, r.bedLevel,
+      Math.ceil(r.doorHp), Math.ceil(r.bedHp),
+      r.sleeper && r.sleeper.inBed ? 1 : 0,
+      state.activeRoom === r.id ? 1 : 0,
+    ].join(':')).join('|') + `#${state.phase}`;
   }
 
   function buildPanelHtml() {
@@ -262,14 +290,23 @@ export function mountMultiStage(opts) {
   }
 
   function updateDom() {
-    const room = activeRoom();
-    if (room && el.night) {
+    if (el.night) {
       el.night.textContent = `第 ${state.night} 轮`;
-      el.gold.textContent = String(Math.floor(room.gold));
-      el.income.textContent = `+${bedIncome(room.bedLevel).toFixed(1)}/秒`;
-      el.door.textContent = `${Math.ceil(Math.max(0, room.doorHp))} / ${doorMaxHp(room.doorLevel)}`;
-      el.bed.textContent = `${Math.ceil(Math.max(0, room.bedHp))} / ${bedMaxHp(room.bedLevel)}`;
       if (el.diff) el.diff.textContent = difficultyLabel(state.difficulty);
+      if (el.alive) {
+        const up = state.rooms.filter((r) => r.alive).length;
+        el.alive.textContent = `${up} / ${state.rooms.length}`;
+      }
+      if (el.boss) {
+        const boss = bossOf(state);
+        if (!boss) {
+          el.boss.textContent = state.phase === 'over' ? '已结束' : '还没下楼';
+        } else if (boss.state === 'retreat' || boss.state === 'heal') {
+          el.boss.textContent = `回血 ${Math.max(0, Math.round((boss.hp / boss.maxHp) * 100))}%`;
+        } else {
+          el.boss.textContent = `${Math.max(0, Math.round((boss.hp / boss.maxHp) * 100))}%`;
+        }
+      }
     }
     if (el.pause) {
       const pauseLabel = state.paused ? '继续' : '暂停';
@@ -282,7 +319,7 @@ export function mountMultiStage(opts) {
       const sig = barSig();
       if (sig !== lastBarSig) {
         lastBarSig = sig;
-        el.bar.innerHTML = barHtml();
+        el.bar.innerHTML = teamHtml();
       }
     }
     if (el.phaseChip) {
@@ -353,7 +390,7 @@ export function mountMultiStage(opts) {
       const room = activeRoom();
       if (!room) return;
       if (room.isAI) {
-        toast('这是 AI 室友的房；点下面的名字条切到自己那间再走', 'info', 1800);
+        toast('这是 AI 室友的房；点上面那张自己的房间卡切过去再走', 'info', 1800);
         return;
       }
       if (room.sleeper && room.sleeper.inBed) return;
