@@ -145,9 +145,9 @@ export function renderLogin(errorMsg) {
       </div>
       <div class="login-foot" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center">
         <span>芜湖一中校园圈 · 始于 1765</span>
-        <a class="login-foot-dl" href="${LOCAL_PACKAGE_URL}" download title="下载后可在自己电脑上离线运行"
+        <a class="login-foot-dl" href="${LOCAL_PACKAGE_URL}" download title="装到电脑上，从本机打开同一个校园圈（数据仍在线上）"
            style="display:inline-flex;align-items:center;gap:5px;font-weight:600;text-decoration:none">
-          ${icon('download')}<span>下载本地端</span>
+          ${icon('download')}<span>本地入口</span>
         </a>
       </div>
     </section>

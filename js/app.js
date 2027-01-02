@@ -278,12 +278,12 @@ function buildShell() {
     <aside class="sidebar" id="sidebar" aria-label="侧边导航">
       <a class="side-brand" href="#/home">
         ${brandMarkHtml()}
-        <span class="side-brand-text"><b>芜湖一中校园圈</b><small>芜湖一中 · EST. 1765</small></span>
+        <span class="side-brand-text"><b>芜湖一中校园圈</b><small>${typeof window !== 'undefined' && window.CC_LOCAL_ENTRY ? '本地入口 · 数据在线上' : '芜湖一中 · EST. 1765'}</small></span>
       </a>
       <button class="btn btn-primary side-compose" id="side-compose-btn" type="button">${icon('plus')}<span>发布内容</span></button>
       <nav class="side-nav">${sideLinks}</nav>
       <a class="side-link side-deco-link" href="#/personalize" data-nav="personalize">${icon('palette')}<span>装扮中心</span><span class="side-deco-tag">NEW</span></a>
-      <a class="side-link side-dl-link" href="#/download" data-nav="download">${icon('download')}<span>下载本地端</span><span class="side-deco-tag">离线</span></a>
+      <a class="side-link side-dl-link" href="#/download" data-nav="download">${icon('download')}<span>本地入口</span><span class="side-deco-tag">接入</span></a>
       <div class="side-spacer"></div>
       <div class="side-user" id="side-user" role="button" tabindex="0" aria-label="我的主页"></div>
     </aside>

@@ -128,7 +128,7 @@ export async function renderMe(ctxArg, query = {}) {
       </div>
       <div class="profile-actions">
         <a class="btn btn-deco" href="#/personalize">${icon('palette')}<span>装扮中心</span></a>
-        <a class="btn btn-ghost" href="#/download">${icon('download')}<span>下载本地端</span></a>
+        <a class="btn btn-ghost" href="#/download">${icon('download')}<span>本地入口</span></a>
         ${roleOf(user) === 'owner' ? `<a class="btn btn-owner" href="#/admin">${icon('crown')}<span>圈主管理</span></a>` : ''}
         ${roleOf(user) === 'owner' ? '' : (hasOwner ? '' : `<button class="btn btn-owner" id="me-claim-owner">${icon('crown')}<span>认领圈主</span></button>`)}
         <button class="btn btn-primary" id="me-edit">${icon('edit')}<span>编辑资料</span></button>
@@ -312,13 +312,13 @@ export async function renderMe(ctxArg, query = {}) {
     <div class="library-body">${contentHtml}</div>
   </section>`;
 
-  const localClientHtml = `<section class="card local-client-card" aria-label="下载本地端">
+  const localClientHtml = `<section class="card local-client-card" aria-label="本地入口">
     <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
       <div style="flex:1 1 240px;min-width:0">
-        <h2 style="margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px">${icon('download')}<span>下载本地端</span></h2>
-        <p style="margin:0;font-size:13px;line-height:1.7;color:var(--text-2,#5b6474)">把校园圈整个搬到自己的电脑上跑：装 Node.js 后双击 start.bat 即可，数据存本机、和线上完全隔离，断网也能用。</p>
+        <h2 style="margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px">${icon('download')}<span>本地入口</span></h2>
+        <p style="margin:0;font-size:13px;line-height:1.7;color:var(--text-2,#5b6474)">在电脑上装一个入口：页面从本机秒开，账号和帖子还是线上同一个校园圈，用原来的账号编号 + 密码登录即可。</p>
       </div>
-      <a class="btn btn-primary btn-sm" href="#/download">${icon('download')}<span>获取本地端</span></a>
+      <a class="btn btn-primary btn-sm" href="#/download">${icon('download')}<span>获取本地入口</span></a>
     </div>
   </section>`;
 
