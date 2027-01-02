@@ -2845,3 +2845,7 @@ html[data-mode="dark"] .sgs-card { background: #232838; border-color: #3b4358; }
 html[data-mode="dark"] .sgs-card-name, html[data-mode="dark"] .sgs-card-corner { color: #e6ebf5; }
 html[data-mode="dark"] .sgs-card.is-red .sgs-card-name, html[data-mode="dark"] .sgs-card.is-red .sgs-card-corner { color: #f87171; }
 html[data-mode="dark"] .sgs-head { background: linear-gradient(180deg, rgba(99,102,241,.16), rgba(35,40,56,.92) 70%); }
+
+/* game pages rebuild their DOM many times per second; never run an entrance
+   animation here, or a throttled timeline can freeze the page at opacity:0. */
+.games-page, .tp-page, .game-shell { animation: none !important; }
