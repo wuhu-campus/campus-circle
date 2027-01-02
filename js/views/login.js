@@ -1,5 +1,5 @@
-// 登录页：账号发放制
-// 首次进入 = 账号编号 + 注册键（圈主发放）→ 进入后可自选「设置密码」「绑定邮箱」（都可跳过）
+// 登录页：首次进入自动发号
+// 首次进入 = 点一下就顺次发一个账号编号，只要设密码；邮箱可当场绑、也可以后在「我的」补
 // 登录 = 账号编号 / 手机号 / 邮箱 + 密码
 // 找回 = 邮箱验证码 + 新密码（只对已绑定邮箱的账号可用）
 
@@ -37,7 +37,7 @@ export function renderLogin(errorMsg) {
       <div class="login-card">
         <div class="login-card-head">
           <h2>欢迎来到芜湖一中校园圈</h2>
-          <p>账号由圈主发放：首次进入用「账号 + 注册键」，进来后再决定要不要设密码、绑邮箱</p>
+          <p>点一下就进：系统自动发一个账号编号，设个密码即可，邮箱可以以后补</p>
         </div>
         ${errorMsg ? `<div class="form-error">${escapeHtml(errorMsg)}</div>` : ''}
 
@@ -47,14 +47,9 @@ export function renderLogin(errorMsg) {
             <button type="button" class="auth-mode-tab" data-auth-mode="login" role="tab" aria-selected="false">已有密码，登录</button>
           </div>
 
-          <div class="field" id="login-account-field">
-            <label for="login-account">账号编号 <span class="label-hint">圈主发给你的数字</span></label>
-            <input id="login-account" name="accountNo" inputmode="numeric" maxlength="8" placeholder="例如 101">
-          </div>
-
-          <div class="field" id="login-key-field">
-            <label for="login-register-key">注册键 <span class="label-hint">8 位，形如 ABCD-2345</span></label>
-            <input id="login-register-key" name="registerKey" maxlength="12" autocomplete="off" spellcheck="false" placeholder="四位-四位，例如 ABCD-2345">
+          <div class="login-auto-note" id="login-auto-note" style="display:flex;gap:8px;align-items:flex-start;padding:10px 12px;margin:0 0 14px;border-radius:10px;background:#eef2ff;border:1px solid #dbe3ff;color:#3b4a7a;font-size:13px;line-height:1.55">
+            <span style="flex:none;display:inline-flex;margin-top:1px">${icon('sparkles')}</span>
+            <span>不需要注册键点下面的按钮，系统会<em style="font-style:normal;font-weight:600;color:#16358f">按顺序发你一个账号编号</em>；你只要设一个密码就能进站。编号会在下一步显示，记下来以后登录要用。</span>
           </div>
 
           <div class="field" id="login-id-field" hidden>
@@ -91,7 +86,7 @@ export function renderLogin(errorMsg) {
           <div class="login-aux">
             <a href="javascript:void(0)" id="login-forgot">忘记密码？</a>
             <span class="login-aux-sep" id="login-aux-sep">·</span>
-            <span class="login-aux-hint">没有注册键？找圈主要一个</span>
+            <span class="login-aux-hint">首次进入会自动发号，不需要注册键</span>
           </div>
         </form>
 
@@ -100,7 +95,7 @@ export function renderLogin(errorMsg) {
             <b id="setup-welcome">欢迎</b>
             <span id="setup-account"></span>
           </div>
-          <p class="login-setup-hint">下面两步<em>都可以跳过</em>：设密码以后用密码登录，绑邮箱以后能自己找回密码。想先逛逛就直接进站，随时可在「我的」里补上。</p>
+          <p class="login-setup-hint">账号编号已经发给你了，<em>先记下来</em>（登录时要用）。下面这一步可以跳过：绑了邮箱以后能自己找回密码，不绑的话忘记密码只能找圈主。</p>
 
           <div class="setup-block" id="setup-pwd-block">
             <h3>${icon('lock')} 设置密码 <span class="setup-opt" id="setup-pwd-opt">可跳过</span></h3>
@@ -165,10 +160,6 @@ export function bindLogin(root, onSuccess) {
 }
 
 function bindLoginForm(root, form, onSuccess) {
-  const accountField = root.querySelector('#login-account-field');
-  const accountInput = root.querySelector('#login-account');
-  const keyField = root.querySelector('#login-key-field');
-  const keyInput = root.querySelector('#login-register-key');
   const idField = root.querySelector('#login-id-field');
   const idInput = root.querySelector('#login-identifier');
   const emailField = root.querySelector('#login-email-field');
@@ -202,17 +193,16 @@ function bindLoginForm(root, form, onSuccess) {
     const isClaim = mode === 'claim';
     const isLogin = mode === 'login';
     const isReset = mode === 'reset';
-    accountField.hidden = !isClaim;
-    keyField.hidden = !isClaim;
     idField.hidden = !isLogin;
     emailField.hidden = !isReset;
     codeField.hidden = !isReset;
-    passField.hidden = isClaim;
-    passLabel.textContent = isReset ? '新密码' : '密码';
+    passField.hidden = false;
+    passLabel.textContent = isLogin ? '密码' : '设置密码';
     passInput.setAttribute('autocomplete', isLogin ? 'current-password' : 'new-password');
-    confirmField.hidden = !isReset;
+    passInput.placeholder = isLogin ? '6-64 位密码' : '6-64 位，设好后用「账号 + 密码」登录';
+    confirmField.hidden = isLogin;
     submitBtn.innerHTML = isClaim
-      ? `${icon('lock')}<span>进入校园圈</span>`
+      ? `${icon('sparkles')}<span>领取账号并进入</span>`
       : isLogin ? `${icon('lock')}<span>登录</span>` : `${icon('refresh')}<span>重置密码</span>`;
     root.querySelectorAll('.auth-mode-tab').forEach((tab) => {
       const active = tab.dataset.authMode === mode;
@@ -220,9 +210,9 @@ function bindLoginForm(root, form, onSuccess) {
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     forgotLink.textContent = isLogin ? '忘记密码？' : '返回登录';
-    forgotLink.hidden = isClaim;
+    forgotLink.hidden = isClaim || isReset;
     const auxSep = root.querySelector('#login-aux-sep');
-    if (auxSep) auxSep.hidden = isClaim;
+    if (auxSep) auxSep.hidden = !isLogin;
     hideErr();
   }
 
@@ -230,7 +220,7 @@ function bindLoginForm(root, form, onSuccess) {
     tab.addEventListener('click', () => {
       setMode(tab.dataset.authMode === 'login' ? 'login' : 'claim');
       if (mode === 'login') idInput.focus();
-      else accountInput.focus();
+      else passInput.focus();
     });
   });
 
@@ -242,12 +232,6 @@ function bindLoginForm(root, form, onSuccess) {
     }
     setMode('reset');
     emailInput.focus();
-  });
-
-  // 注册键输入自动补连字符 + 转大写，手抄不易错
-  keyInput.addEventListener('input', () => {
-    const raw = keyInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    keyInput.value = raw.length > 4 ? raw.slice(0, 4) + '-' + raw.slice(4) : raw;
   });
 
   // 找回密码发码
@@ -285,35 +269,6 @@ function bindLoginForm(root, form, onSuccess) {
     e.preventDefault();
     hideErr();
 
-    if (mode === 'claim') {
-      const accountNo = accountInput.value.replace(/[^\d]/g, '');
-      const registerKey = keyInput.value.trim();
-      if (!accountNo) {
-        showErr('请输入圈主给你的账号编号');
-        accountInput.focus();
-        return;
-      }
-      if (registerKey.replace(/[^A-Za-z0-9]/g, '').length !== 8) {
-        showErr('请输入 8 位注册键（形如 ABCD-2345）');
-        keyInput.focus();
-        return;
-      }
-      submitBtn.disabled = true;
-      const original = submitBtn.innerHTML;
-      submitBtn.innerHTML = `<span class="spinner light"></span><span>验证中…</span>`;
-      try {
-        const res = await api('/api/auth/claim', { method: 'POST', body: { accountNo, registerKey }, silent: true });
-        if (res && res.token) setToken(res.token);
-        toast(`欢迎，${res.user.nickname}！`, 'success');
-        openSetup(res.user);
-      } catch (err) {
-        showErr(err.message || '进入失败，请重试');
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = original;
-      }
-      return;
-    }
-
     const password = passInput.value;
     const passLen = Array.from(password).length;
     if (passLen < 6 || passLen > 64) {
@@ -324,6 +279,30 @@ function bindLoginForm(root, form, onSuccess) {
     if (!password.trim()) {
       showErr('密码不能全为空格');
       passInput.focus();
+      return;
+    }
+
+    // 首次进入：不用账号也不用注册键，直接让后端顺次发号
+    if (mode === 'claim') {
+      if (password !== confirmInput.value) {
+        showErr('两次输入的密码不一致');
+        confirmInput.focus();
+        return;
+      }
+      submitBtn.disabled = true;
+      const original = submitBtn.innerHTML;
+      submitBtn.innerHTML = `<span class="spinner light"></span><span>正在发放账号…</span>`;
+      try {
+        const res = await api('/api/auth/register', { method: 'POST', body: { password }, silent: true });
+        if (res && res.token) setToken(res.token);
+        const no = res.accountNo || (res.user && res.user.accountNo) || '';
+        toast(no ? `账号 ${no} 已发给你，请记下来` : '账号已发放', 'success');
+        openSetup(res.user || {});
+      } catch (err) {
+        showErr(err.message || '进入失败，请重试');
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = original;
+      }
       return;
     }
 
@@ -395,7 +374,9 @@ function bindLoginForm(root, form, onSuccess) {
     form.hidden = true;
     setup.hidden = false;
     root.querySelector('#setup-welcome').textContent = `欢迎，${setupUser.nickname || '同学'}`;
-    root.querySelector('#setup-account').textContent = `账号 ${setupUser.accountNo || '—'}`;
+    root.querySelector('#setup-account').textContent = setupUser.accountNo
+      ? `你的账号编号：${setupUser.accountNo}（登录要用，记一下）`
+      : '';
     const pwdDone = root.querySelector('#setup-pwd-done');
     if (setupUser.hasPassword) {
       root.querySelector('#setup-pwd-block').hidden = true;
@@ -540,7 +521,7 @@ function bindLoginForm(root, form, onSuccess) {
 
   setTimeout(() => {
     setMode('claim');
-    if (mode === 'claim' && !accountInput.value) accountInput.focus();
+    if (mode === 'claim') passInput.focus();
   }, 0);
 }
 
