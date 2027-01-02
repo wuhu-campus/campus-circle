@@ -10,10 +10,10 @@
  *  - 图片/字体：缓存优先并后台更新。
  *  - download/ 下载区（本地端 zip 之类的大文件）不经过 SW，交给浏览器原生下载。
  */
-const CACHE = 'campus-circle-v77';
+const CACHE = 'campus-circle-v82';
 // 与 index.html 的 <meta name="cc-build"> 一致：发版时两个一起改。
 // 不一致就说明手上这份 HTML 是旧版，导航退回网络优先，避免「旧页面配新资源」。
-const BUILD = '20270102a';
+const BUILD = '20270102b';
 const INDEX_URL = new URL('./index.html', self.location.href).href;
 const BASE_PATH = new URL('./', self.location.href).pathname;
 const NAV_TIMEOUT_MS = 2500;
@@ -25,7 +25,7 @@ const NAV_TIMEOUT_MS = 2500;
 const CORE_SHELL = [
   './',
   './index.html',
-  './css/styles.css',
+  './css/styles-20270102.css',
   './js/config.js',
   './js/runtime-config.js',
   './js/app.js',
