@@ -516,17 +516,24 @@ function slowSprite(level) {
 
 function doorSprite(tier) {
   // tier: 0 完好 1 裂纹 2 破损 3 濒碎
-  // 简约款：一格宽的横条（原始 96×24），画的时候按格子宽度等比铺在墙线上
-  return sprite(`door:${tier}`, 96, 24, (g) => {
-    const x = 3, y = 4, w = 90, h = 16, r = 8;
+  // 简约款：一格宽的横条（原始 96×30），画的时候宽度=一个地板格、高度按原比例
+  return sprite(`door:${tier}`, 96, 30, (g) => {
+    const x = 3, y = 4, w = 90, h = 22, r = 9;
 
     // 贴墙的影子
-    g.fillStyle = 'rgba(2,6,23,0.55)';
-    rrPath(g, x - 1, y + 2.5, w + 2, h, r);
+    g.fillStyle = 'rgba(2,6,23,0.5)';
+    rrPath(g, x - 1, y + 3, w + 2, h, r);
+    g.fill();
+
+    // 两端门套（很短的一截，让横条读作“门”而不是进度条）
+    g.fillStyle = '#3b2a1c';
+    rrPath(g, x - 2.5, y + 1, 7, h - 2, 3);
+    g.fill();
+    rrPath(g, x + w - 4.5, y + 1, 7, h - 2, 3);
     g.fill();
 
     // 门条本体
-    g.fillStyle = grad(g, 0, y, 0, y + h, [[0, '#d18a2f'], [0.5, '#a3550f'], [1, '#6d3208']]);
+    g.fillStyle = grad(g, 0, y, 0, y + h, [[0, '#d18a2f'], [0.45, '#a3550f'], [1, '#6d3208']]);
     rrPath(g, x, y, w, h, r);
     g.fill();
     g.strokeStyle = 'rgba(38,18,6,0.92)';
@@ -534,69 +541,69 @@ function doorSprite(tier) {
     g.stroke();
 
     // 顶部高光
-    g.strokeStyle = 'rgba(255,214,150,0.42)';
+    g.strokeStyle = 'rgba(255,214,150,0.4)';
     g.lineWidth = 1;
     g.beginPath();
-    g.moveTo(x + 7, y + 3);
-    g.lineTo(x + w - 7, y + 3);
+    g.moveTo(x + 8, y + 3.4);
+    g.lineTo(x + w - 8, y + 3.4);
     g.stroke();
 
     // 木纹分隔
-    g.strokeStyle = 'rgba(69,26,3,0.26)';
+    g.strokeStyle = 'rgba(69,26,3,0.24)';
     g.lineWidth = 0.7;
     for (let i = 1; i < 5; i++) {
       const px = x + (w / 5) * i;
       g.beginPath();
-      g.moveTo(px, y + 2.2);
-      g.lineTo(px, y + h - 2.2);
+      g.moveTo(px, y + 2.6);
+      g.lineTo(px, y + h - 2.6);
       g.stroke();
     }
 
     // 门把手
     g.fillStyle = '#fbbf24';
     g.beginPath();
-    g.arc(x + w - 10, y + h / 2, 2, 0, Math.PI * 2);
+    g.arc(x + w - 11, y + h / 2, 2.4, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = 'rgba(255,255,255,0.55)';
     g.beginPath();
-    g.arc(x + w - 10.6, y + h / 2 - 0.7, 0.7, 0, Math.PI * 2);
+    g.arc(x + w - 11.7, y + h / 2 - 0.9, 0.85, 0, Math.PI * 2);
     g.fill();
 
     // 裂纹 / 破损（越破越暗，缺口越大）
     if (tier >= 1) {
-      g.strokeStyle = 'rgba(10,8,7,0.66)';
+      g.strokeStyle = 'rgba(10,8,7,0.62)';
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(x + 22, y + 2);
-      g.lineTo(x + 27, y + 9);
-      g.lineTo(x + 22, y + 15);
+      g.lineTo(x + 27, y + 11);
+      g.lineTo(x + 22, y + 20);
       g.stroke();
       g.beginPath();
       g.moveTo(x + 58, y + 2);
-      g.lineTo(x + 53, y + 9);
-      g.lineTo(x + 58, y + 15);
+      g.lineTo(x + 53, y + 11);
+      g.lineTo(x + 58, y + 20);
       g.stroke();
     }
     if (tier >= 2) {
-      g.fillStyle = 'rgba(10,8,7,0.55)';
+      g.fillStyle = 'rgba(10,8,7,0.5)';
       g.beginPath();
-      g.moveTo(x + 38, y + 1.5);
-      g.lineTo(x + 50, y + 6);
-      g.lineTo(x + 44, y + 12);
-      g.lineTo(x + 34, y + 7);
+      g.moveTo(x + 36, y + 2);
+      g.lineTo(x + 50, y + 8);
+      g.lineTo(x + 43, y + 17);
+      g.lineTo(x + 32, y + 9);
       g.closePath();
       g.fill();
       // 破口透出的灯光
-      g.fillStyle = 'rgba(251,191,36,0.4)';
-      g.fillRect(x + 39, y + 8, 6, 3);
+      g.fillStyle = 'rgba(251,191,36,0.38)';
+      g.fillRect(x + 38, y + 11, 7, 4);
     }
     if (tier >= 3) {
-      g.fillStyle = 'rgba(6,10,18,0.8)';
-      rrPath(g, x + w - 20, y + 1, 18, h - 2, 6);
+      g.fillStyle = 'rgba(6,10,18,0.78)';
+      rrPath(g, x + w - 22, y + 2, 20, h - 4, 6);
       g.fill();
-      g.fillStyle = 'rgba(248,113,113,0.45)';
+      g.fillStyle = 'rgba(248,113,113,0.42)';
       g.beginPath();
-      g.arc(x + 26, y + h / 2, 3.4, 0, Math.PI * 2);
+      g.arc(x + 26, y + h / 2, 4, 0, Math.PI * 2);
       g.fill();
     }
   });
@@ -604,32 +611,32 @@ function doorSprite(tier) {
 
 function doorBrokenSprite() {
   // 破门：同样的一格宽横条，中间只剩门洞和残板
-  return sprite('doorbroken', 96, 24, (g) => {
-    const x = 3, y = 4, w = 90, h = 16, r = 8;
+  return sprite('doorbroken', 96, 30, (g) => {
+    const x = 3, y = 4, w = 90, h = 22, r = 9;
     // 门洞（残留的暗条 + 卧室暖光）
     g.fillStyle = '#07101f';
     rrPath(g, x, y, w, h, r);
     g.fill();
-    g.fillStyle = rg(g, x + w / 2, y + h * 0.8, 2, 60, [[0, 'rgba(251,191,36,0.5)'], [1, 'rgba(120,53,15,0)']]);
+    g.fillStyle = rg(g, x + w / 2, y + h * 0.85, 2, 70, [[0, 'rgba(251,191,36,0.42)'], [1, 'rgba(120,53,15,0)']]);
     rrPath(g, x, y, w, h, r);
     g.fill();
-    g.strokeStyle = 'rgba(148,163,184,0.35)';
+    g.strokeStyle = 'rgba(148,163,184,0.32)';
     g.lineWidth = 1.1;
     g.stroke();
 
     // 两侧残留门套
     g.fillStyle = '#334155';
-    rrPath(g, x - 2, y - 1, 8, h + 2, 3);
+    rrPath(g, x - 3, y - 1, 8, h + 2, 3);
     g.fill();
-    rrPath(g, x + w - 6, y - 1, 8, h + 2, 3);
+    rrPath(g, x + w - 5, y - 1, 8, h + 2, 3);
     g.fill();
 
     // 挂着的一块残板
     g.save();
-    g.translate(x + 4, y + 2);
-    g.rotate(0.28);
-    g.fillStyle = grad(g, 0, 0, 0, 8, [[0, '#a4530f'], [1, '#6a3008']]);
-    rrPath(g, 0, 0, 22, 8, 2.5);
+    g.translate(x + 3, y + 2);
+    g.rotate(0.3);
+    g.fillStyle = grad(g, 0, 0, 0, 9, [[0, '#a4530f'], [1, '#6a3008']]);
+    rrPath(g, 0, 0, 24, 9, 2.5);
     g.fill();
     g.restore();
 
@@ -1143,19 +1150,19 @@ function drawRoom(ctx, state) {
   const ratio = Math.max(0, state.doorHp / doorMax);
   const tier = ratio > 0.75 ? 0 : ratio > 0.45 ? 1 : ratio > 0.18 ? 2 : 3;
   const spr = state.doorHp > 0 ? doorSprite(tier) : doorBrokenSprite();
-  // 门贴图是正视图（78×96），按底边压在墙线上画，宽度固定，高度按原比例，不再拉成扁条
-  const doorW = 92;
+  // 简约款门：一条横条，正好盖住墙上开出的门洞（96 宽 ≈ 门洞 100），高度按贴图原比例
+  const doorW = 96;
   const doorH = Math.round((doorW * spr.h) / spr.w);
-  blitAt(ctx, spr, DOOR_X, DOOR_Y + 2 - doorH / 2, doorW, doorH);
+  blitAt(ctx, spr, DOOR_X, DOOR_Y + 1, doorW, doorH);
 
   // 门血条（贴在门下方）
   if (state.doorHp > 0) {
-    drawBar(ctx, DOOR_X - 52, DOOR_Y + 13, 104, 6, ratio, {
+    drawBar(ctx, DOOR_X - 52, DOOR_Y + 19, 104, 6, ratio, {
       low: ratio <= 0.25, mid: ratio <= 0.5,
     });
-    label(ctx, `Lv.${state.doorLevel} 房门`, DOOR_X, DOOR_Y + 31, '#fde68a', 11);
+    label(ctx, `Lv.${state.doorLevel} 房门`, DOOR_X, DOOR_Y + 34, '#fde68a', 11);
   } else {
-    label(ctx, '房门已破 · 可重装', DOOR_X, DOOR_Y + 31, '#f87171', 11);
+    label(ctx, '房门已破 · 可重装', DOOR_X, DOOR_Y + 34, '#f87171', 11);
   }
 
   // 床

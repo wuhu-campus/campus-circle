@@ -138,31 +138,29 @@ function drawRoomBody(ctx, state, room) {
   ctx.fillRect(geom.left + 9, H - 12, geom.colW - 18, 3);
   ctx.globalAlpha = 1;
 
-  // 门
+  // 门：简约的一格宽横条，铺在墙线上（宽度=地板一格的宽度，高度按贴图原比例）
   const doorMax = doorMaxHp(room.doorLevel);
   const dRatio = Math.max(0, room.doorHp / doorMax);
   const dTier = dRatio > 0.75 ? 0 : dRatio > 0.45 ? 1 : dRatio > 0.18 ? 2 : 3;
   const dSpr = room.doorHp > 0 ? doorSprite(dTier) : doorBrokenSprite();
-  // 门贴图是正视图（78×96）：按底边压在墙线上，等比缩放，别拉成扁条
-  const doorW = Math.max(74, Math.min(104, Math.round(geom.doorW * 0.78)));
+  const cell = geom.grid ? geom.grid.cell : 58;
+  const doorW = Math.max(38, Math.round(cell));
   const doorH = Math.round((doorW * dSpr.h) / dSpr.w);
-  const sd = doorW / 96;           // 血条/门牌按门宽等比缩放
-  blitAt(ctx, dSpr, geom.doorX, geom.doorY + 2 - doorH / 2, doorW, doorH);
+  blitAt(ctx, dSpr, geom.doorX, geom.doorY + 8 - doorH / 2, doorW, doorH);
   const corridor = state.phase === 'corridor';
   if (room.doorHp > 0 && !corridor) {
-    drawBar(ctx, geom.doorX - 52 * sd, geom.doorY + 13 * sd, 104 * sd, 6 * sd, dRatio, {
+    drawBar(ctx, geom.doorX - doorW * 0.5, geom.doorY + 12, doorW, 4.5, dRatio, {
       low: dRatio <= 0.25, mid: dRatio <= 0.5,
     });
-    label(ctx, `Lv.${room.doorLevel} 房门`, geom.doorX, geom.doorY + 26 * sd, '#fde68a', 10);
+    label(ctx, `Lv.${room.doorLevel} 房门`, geom.doorX, geom.doorY + 24, '#fde68a', 9);
   } else if (room.doorHp <= 0) {
-    label(ctx, '门破了', geom.doorX, geom.doorY + 26 * sd, '#f87171', 10);
+    label(ctx, '门破了', geom.doorX, geom.doorY + 24, '#f87171', 9);
   }
 
   // 床（emoji 版：🛏️ + 😴）—— 固定占地板最下面一排中间的两格；
   // 床体按两格的长宽压扁铺进去，但床上的人（😴）保持原比例，不能再被一起压成饼
   const bedMax = bedMaxHp(room.bedLevel);
   const bRatio = Math.max(0, room.bedHp / bedMax);
-  const cell = geom.grid ? geom.grid.cell : 58;
   const bedSize = Math.max(52, geom.bedW * 0.88);
   const bedFlat = Math.max(0.66, Math.min(0.88, (cell * 1.15) / (bedSize * 0.95)));
   const sleeperSize = Math.max(18, Math.round(bedSize * 0.3));
@@ -457,31 +455,32 @@ export function drawCorridor(ctx, state) {
     const geom = room.geom;
     const mine = !room.isAI;
     const sleeping = room.sleeper && room.sleeper.inBed;
-    const dw = Math.max(84, Math.min(geom.doorW, 112));
+    // 简约的门：一格宽的横条，压在走廊尽头那条地面线上
+    const dw = Math.max(38, Math.round(geom.grid ? geom.grid.cell : 58));
     const dSpr = room.doorHp > 0 ? doorSprite(0) : doorBrokenSprite();
     const dh = Math.round((dw * dSpr.h) / dSpr.w);
-    const doorBase = wallY + 2;              // 门底压在走廊尽头的地面线上
-    const doorTop = doorBase - dh;
+    const barCy = wallY - dh * 0.5 - 3;
+    const doorTop = barCy - dh / 2;
 
-    // 自己的房：门框外一圈脉动光圈，提示「就进这扇门」
+    // 自己的房：门条外面套一圈脉动光圈，提示「就进这扇门」
     if (mine) {
       const pulse = 0.3 + 0.3 * Math.sin(t * 3.2);
       ctx.strokeStyle = `rgba(96,165,250,${(0.45 + pulse * 0.5).toFixed(2)})`;
-      ctx.lineWidth = 3;
-      rrPath(ctx, geom.doorX - dw / 2 - 9, doorTop - 11, dw + 18, dh + 20, 10);
+      ctx.lineWidth = 2.6;
+      rrPath(ctx, geom.doorX - dw / 2 - 6, doorTop - 6, dw + 12, dh + 12, 8);
       ctx.stroke();
     }
-    blitAt(ctx, dSpr, geom.doorX, doorBase - dh / 2, dw, dh);
+    blitAt(ctx, dSpr, geom.doorX, barCy, dw, dh);
 
-    // 门楣上的房号牌
-    const plateY = doorTop - 13;
+    // 门上的房号牌
+    const plateY = doorTop - 11;
     ctx.fillStyle = mine ? room.color : 'rgba(51,65,85,0.95)';
     rrPath(ctx, geom.doorX - 25, plateY - 8, 50, 15, 7);
     ctx.fill();
     label(ctx, `${room.name}房`, geom.doorX, plateY, mine ? '#0b1220' : '#cbd5e1', 10);
-    label(ctx, mine ? '你的门' : 'AI', geom.doorX, doorBase - dh * 0.42, mine ? '#fde68a' : '#94a3b8', 10);
+    label(ctx, mine ? '你的门' : 'AI', geom.doorX, barCy + dh / 2 + 10, mine ? '#fde68a' : '#94a3b8', 10);
     // 门后（房间里）的一行提示
-    label(ctx, sleeping ? '🌙 已经躺下了' : '🛏️ 床在里面', geom.doorX, Math.min(H - 16, doorBase + 30),
+    label(ctx, sleeping ? '🌙 已经躺下了' : '🛏️ 床在里面', geom.doorX, Math.min(H - 16, barCy + dh / 2 + 28),
       sleeping ? '#86efac' : 'rgba(148,163,184,0.75)', 10);
   }
 
