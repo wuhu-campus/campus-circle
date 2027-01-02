@@ -434,12 +434,12 @@ async function partyShell(gameId, initialRoom) {
 
 function lobbyPageHtml() {
   return `<div class="games-page games-lobby">
-    ${gamesTop('在线房间', '实时同步正在开的桌游房间 · 房主掉线即解散', '实时')}
+    ${gamesTop('在线房间', '实时同步正在开的桌游房间 · 房主留在站内房间不散', '实时')}
     <section class="games-lobby-hero card">
       <div class="games-lobby-hero-main">
         <div id="lobby-pill-wrap">${lobbyStatusPill('connecting')}</div>
         <h2 id="lobby-count">正在统计在线房间…</h2>
-        <p>这里列出全校此刻正在开的房间，旁边的「N 人在线」是此刻待在桌游中心的人数（近 20 秒内有动作就算在线，自己也在里面）。房主关掉页面、切走标签页或断网约 20 秒内，房间会自动解散并从列表消失，不会留下点进去没人的「幽灵房间」。</p>
+        <p>这里列出全校此刻正在开的房间，旁边的「N 人在线」是此刻待在桌游中心的人数（近 20 秒内有动作就算在线，自己也在里面）。房主只要还留在校园圈网站里（切到首页、帖子、聊天都算），房间就一直挂着；房主关掉网站或断网约 20 秒，房间才会解散并从列表消失，不会留下点进去没人的「幽灵房间」。</p>
       </div>
       <div class="games-lobby-hero-actions">
         <button class="btn btn-ghost btn-sm" id="lobby-refresh" type="button">${icon('refresh')}<span>刷新</span></button>
@@ -450,8 +450,8 @@ function lobbyPageHtml() {
     <div class="games-online-note card">
       ${icon('info')}
       <div>
-        <b>房间为什么会自动解散？</b>
-        <p>联机房间靠房主的浏览器维持，没有常驻服务器。房主掉线约 20 秒内，大厅就会把房间撤掉；想再玩需要房主重新开房并分享新的房间码。</p>
+        <b>房间什么时候会解散？</b>
+        <p>联机房间靠房主的浏览器维持，没有常驻服务器。房主只要还在校园圈里（去首页、帖子、聊天等页面都行，房间会在后台继续托管，右下角有「返回房间」浮标），房间就一直在列表里；只有房主关掉网站或断网约 20 秒后，大厅才会把房间撤掉。想再玩需要房主重新开房并分享新的房间码。</p>
       </div>
     </div>
   </div>`;
@@ -526,7 +526,7 @@ function createLobbyPage(query) {
   const emptyHtml = () => emptyState(
     'dice',
     filter === 'all' ? '暂时没有在线房间' : '这个桌游还没有人开房',
-    '房主一开房就会出现在这里；房主关掉页面或断网，房间会自动解散。',
+    '房主一开房就会出现在这里；房主关掉网站或断网，房间才会解散。',
     `<a class="btn btn-primary" href="#/games">去桌游中心开局</a>`,
   );
 
