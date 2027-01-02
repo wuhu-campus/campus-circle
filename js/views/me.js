@@ -135,6 +135,7 @@ export async function renderMe(ctxArg, query = {}) {
         <button class="btn btn-ghost" id="me-password">${icon('lock')}<span>${user.hasPassword ? '修改密码' : '设置密码'}</span></button>
         <button class="btn btn-ghost" id="me-email">${icon('link')}<span>${user.email ? '改绑邮箱' : '绑定邮箱'}</span></button>
         <button class="btn btn-ghost" id="me-export">${icon('download')}<span>导出数据</span></button>
+        <button class="btn btn-ghost" id="me-feedback">${icon('comment')}<span>反馈</span></button>
         <button class="btn btn-ghost danger-text" id="me-logout">${icon('logout')}<span>退出登录</span></button>
       </div>
     </div>
@@ -470,6 +471,136 @@ export async function renderMe(ctxArg, query = {}) {
     });
   }
 
+  // ---- 反馈：写反馈 + 我的反馈（圈主在「圈主管理」里能看到并处理） ----
+  const FB_CATS = [
+    { id: 'bug', label: '问题报错' },
+    { id: 'feature', label: '功能建议' },
+    { id: 'report', label: '内容举报' },
+    { id: 'other', label: '其他' },
+  ];
+  const FB_STATUS = { open: '待处理', done: '已处理', rejected: '不采纳' };
+
+  function fbItemHtml(f) {
+    const st = FB_STATUS[f.status] || '待处理';
+    return `<li class="fb-item">
+      <div class="fb-item-head">
+        <span class="fb-cat">${escapeHtml(f.categoryLabel || '其他')}</span>
+        <span class="fb-status fb-${escapeHtml(f.status)}">${escapeHtml(st)}</span>
+        <span class="fb-time">${escapeHtml(fmtRelative(f.createdAt))}</span>
+      </div>
+      <div class="fb-body">${escapeHtml(f.content || '')}</div>
+      ${f.contact ? `<div class="fb-meta">联系方式：${escapeHtml(f.contact)}</div>` : ''}
+      ${f.adminNote ? `<div class="fb-note">${icon('info')}<span>回复：${escapeHtml(f.adminNote)}</span></div>` : ''}
+    </li>`;
+  }
+
+  function openFeedbackModal() {
+    const overlay = openModal(`
+      <div class="modal-head">
+        <h3>${icon('comment')} 反馈</h3>
+        <button class="icon-btn" data-close aria-label="关闭">${icon('close')}</button>
+      </div>
+      <div class="modal-body">
+        <div class="seg-tabs fb-tabs">
+          <button class="seg-tab active" data-fbtab="write">写反馈</button>
+          <button class="seg-tab" data-fbtab="list">我的反馈 <span id="fb-count"></span></button>
+        </div>
+        <form class="profile-form" id="fb-form" novalidate>
+          <div class="field">
+            <label for="fb-category">类型</label>
+            <select id="fb-category">
+              ${FB_CATS.map((c) => `<option value="${c.id}">${c.label}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="fb-content">内容</label>
+            <textarea id="fb-content" rows="5" maxlength="500" placeholder="遇到的问题 / 想要的功能，写清在哪一步、看到什么，圈主更好处理"></textarea>
+            <small class="field-hint"><span id="fb-len">0</span>/500，至少 4 个字</small>
+          </div>
+          <div class="field">
+            <label for="fb-contact">联系方式（选填）</label>
+            <input id="fb-contact" maxlength="40" placeholder="QQ / 微信，方便圈主找你对一下">
+          </div>
+          <div class="demo-note" id="fb-error" hidden>${icon('info')}<span></span></div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost" type="button" data-close>取消</button>
+            <button class="btn btn-primary" type="submit" id="fb-submit">${icon('send')} 提交反馈</button>
+          </div>
+        </form>
+        <div id="fb-list" hidden>
+          <ul class="fb-list" id="fb-items"></ul>
+          <div class="fb-empty" id="fb-empty" hidden>还没有提交过反馈</div>
+        </div>
+      </div>
+    `, { className: 'modal-md' });
+    if (!overlay) return;
+
+    const form = overlay.querySelector('#fb-form');
+    const listBox = overlay.querySelector('#fb-list');
+    const items = overlay.querySelector('#fb-items');
+    const empty = overlay.querySelector('#fb-empty');
+    const errBox = overlay.querySelector('#fb-error');
+    const submitBtn = overlay.querySelector('#fb-submit');
+    const contentInput = overlay.querySelector('#fb-content');
+    const lenLabel = overlay.querySelector('#fb-len');
+    const countLabel = overlay.querySelector('#fb-count');
+
+    contentInput.addEventListener('input', () => { lenLabel.textContent = String(contentInput.value.trim().length); });
+
+    async function loadMine() {
+      try {
+        const res = await api('/api/feedback/mine', { silent: true });
+        const rows = res.feedback || [];
+        const open = (res.counts && res.counts.open) || 0;
+        countLabel.textContent = rows.length ? `(${open ? open + ' 条待处理 / ' : ''}${rows.length})` : '';
+        items.innerHTML = rows.map(fbItemHtml).join('');
+        empty.hidden = rows.length > 0;
+      } catch (err) {
+        empty.hidden = false;
+        empty.textContent = err.message || '读取反馈失败';
+      }
+    }
+
+    overlay.querySelectorAll('[data-fbtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        overlay.querySelectorAll('[data-fbtab]').forEach((b) => b.classList.toggle('active', b === btn));
+        const write = btn.dataset.fbtab === 'write';
+        form.hidden = !write;
+        listBox.hidden = write;
+        if (!write) loadMine();
+      });
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const content = contentInput.value.trim();
+      const contact = overlay.querySelector('#fb-contact').value.trim();
+      const category = overlay.querySelector('#fb-category').value;
+      if (content.length < 4) {
+        errBox.hidden = false;
+        errBox.querySelector('span').textContent = '反馈内容至少 4 个字';
+        return;
+      }
+      errBox.hidden = true;
+      submitBtn.disabled = true;
+      try {
+        await api('/api/feedback', { method: 'POST', body: { category, content, contact } });
+        toast('反馈已提交，圈主会看到', 'success');
+        contentInput.value = '';
+        overlay.querySelector('#fb-contact').value = '';
+        lenLabel.textContent = '0';
+        submitBtn.disabled = false;
+        overlay.querySelector('[data-fbtab="list"]').click();
+      } catch (err) {
+        errBox.hidden = false;
+        errBox.querySelector('span').textContent = err.message || '提交失败，请稍后重试';
+        submitBtn.disabled = false;
+      }
+    });
+
+    loadMine();
+  }
+
   function openPasswordModal() {
     const hasPassword = !!user.hasPassword;
     const overlay = openModal(`
@@ -692,6 +823,8 @@ export async function renderMe(ctxArg, query = {}) {
       if (pwdBtn) pwdBtn.addEventListener('click', openPasswordModal);
       const emailBtn = page.querySelector('#me-email');
       if (emailBtn) emailBtn.addEventListener('click', openEmailModal);
+      const fbBtn = page.querySelector('#me-feedback');
+      if (fbBtn) fbBtn.addEventListener('click', openFeedbackModal);
 
       const checkinBtn = page.querySelector('#me-checkin');
       if (checkinBtn) {
