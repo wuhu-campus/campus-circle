@@ -283,6 +283,7 @@ function buildShell() {
       <button class="btn btn-primary side-compose" id="side-compose-btn" type="button">${icon('plus')}<span>发布内容</span></button>
       <nav class="side-nav">${sideLinks}</nav>
       <a class="side-link side-deco-link" href="#/personalize" data-nav="personalize">${icon('palette')}<span>装扮中心</span><span class="side-deco-tag">NEW</span></a>
+      <a class="side-link side-dl-link" href="#/download" data-nav="download">${icon('download')}<span>下载本地端</span><span class="side-deco-tag">离线</span></a>
       <div class="side-spacer"></div>
       <div class="side-user" id="side-user" role="button" tabindex="0" aria-label="我的主页"></div>
     </aside>
@@ -359,6 +360,7 @@ function updateShellNav(route) {
     home: 'home', post: 'home',
     games: 'games',
     chats: 'chats', chat: 'chats', me: 'me', user: 'me', personalize: 'personalize',
+    download: 'download',
   };
   const key = map[route.name] || '';
   document.querySelectorAll('[data-nav]').forEach((el) => {

@@ -128,6 +128,7 @@ export async function renderMe(ctxArg, query = {}) {
       </div>
       <div class="profile-actions">
         <a class="btn btn-deco" href="#/personalize">${icon('palette')}<span>装扮中心</span></a>
+        <a class="btn btn-ghost" href="#/download">${icon('download')}<span>下载本地端</span></a>
         ${roleOf(user) === 'owner' ? `<a class="btn btn-owner" href="#/admin">${icon('crown')}<span>圈主管理</span></a>` : ''}
         ${roleOf(user) === 'owner' ? '' : (hasOwner ? '' : `<button class="btn btn-owner" id="me-claim-owner">${icon('crown')}<span>认领圈主</span></button>`)}
         <button class="btn btn-primary" id="me-edit">${icon('edit')}<span>编辑资料</span></button>
